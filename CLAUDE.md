@@ -9,6 +9,13 @@
 3. **アクセス制御は GeonicDB の XACML に一任** — クライアントはロールでの UI 分岐を一切持たない。403 を受け取って初めてロールバック。
 4. **ステータスワークフロー** — `status` 属性で `draft` / `in_review` / `published` / `rejected` / `archived` を管理。遷移ボタンは常に出す（許可は XACML）。
 5. **未認証ユーザーを想定しない** — 自治体職員専用。未認証は LoginPage に強制リダイレクト。
+6. **対象データは `/OpenData` スコープに限定** — エンティティの取得時に `scopeQ=/OpenData;/OpenData/#` を必ず付与し、作成時は `scope: ['/OpenData']`（または `/OpenData/<自治体>` のような子孫）を必ず付ける。`OPEN_DATA_SCOPE` 定数は `src/config.ts` に集約。
+
+## scope 運用
+
+- 取得: `useEntities` フックが `db.request()` 経由で `/ngsi-ld/v1/entities?scopeQ=/OpenData;/OpenData/#` を呼ぶ（SDK の `getEntities()` は scopeQ 未対応 → upstream issue #1132）
+- 作成: 自動保存ロジックでは `scope: ['/OpenData']` を初期値として付与（Phase 4 で実装）
+- 既存データ: `/高松市オープンデータ` のように別スコープのデータは本アプリの対象外。マイグレーション (`/OpenData/Takamatsu/...` などへの付け替え) が必要
 
 ## 技術スタック
 

@@ -10,6 +10,7 @@
 - **リアルタイム共同編集** — WebSocket 経由でほかの職員の変更を即時反映
 - **アクセス制御は GeonicDB の XACML に一任** — クライアントは権限判定を持たない
 - **GitHub Pages 配信** — 静的 SPA、email + password で GeonicDB に認証
+- **`/OpenData` スコープに限定** — 取得・作成・編集すべて NGSI-LD scope `/OpenData` 配下のみを対象 (定数は `src/config.ts`)
 
 ## セットアップ
 

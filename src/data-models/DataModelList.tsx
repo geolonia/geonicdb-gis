@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useCustomDataModels } from './useCustomDataModels';
 import { modelToFields } from './modelToFields';
 import { useEntityTypes } from '@/entities/useEntityTypes';
+import { OPEN_DATA_SCOPE } from '@/config';
 import type { CustomDataModel } from './types';
 import type { EntityTypeInfo } from '@/entities/useEntityTypes';
 
@@ -110,6 +111,9 @@ export const DataModelList = ({
           <h2 className="text-sm font-semibold text-slate-800">エンティティ型 ({rows.length})</h2>
           {fetching && <span className="text-xs text-slate-400">同期中...</span>}
         </div>
+        <p className="mt-1 text-[11px] text-slate-500">
+          scope <code className="rounded bg-slate-100 px-1 font-mono">{OPEN_DATA_SCOPE}</code> 配下のみを対象
+        </p>
       </div>
 
       <div className="flex flex-1 overflow-hidden">
