@@ -1,11 +1,7 @@
 import { MapView } from '@/map/MapView';
 import { useAuth } from '@/auth/useAuth';
 
-interface AppPageProps {
-  geoloniaApiKey: string;
-}
-
-export const AppPage = ({ geoloniaApiKey }: AppPageProps) => {
+export const AppPage = () => {
   const { tenant, email, logout } = useAuth();
 
   return (
@@ -26,7 +22,7 @@ export const AppPage = ({ geoloniaApiKey }: AppPageProps) => {
         </button>
       </header>
       <main className="relative flex-1">
-        <MapView apiKey={geoloniaApiKey} />
+        <MapView />
       </main>
     </div>
   );

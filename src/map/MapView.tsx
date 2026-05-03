@@ -1,54 +1,65 @@
 import { useEffect, useRef } from 'react';
-import { Map } from '@geolonia/embed';
+import type { GeoloniaGlobal, GeoloniaMap } from '@/types/geolonia';
 
 interface MapViewProps {
-  apiKey: string;
+  styleId?: string;
   center?: [number, number];
   zoom?: number;
   className?: string;
 }
 
-const STYLE_URL = `${import.meta.env.BASE_URL}style/light.json`;
-
-const fetchStyleWithKey = async (apiKey: string): Promise<object> => {
-  const res = await fetch(STYLE_URL);
-  if (!res.ok) throw new Error(`Failed to load map style: ${res.status}`);
-  const text = await res.text();
-  return JSON.parse(text.replaceAll('YOUR-API-KEY', apiKey)) as object;
-};
+const waitForGeolonia = (timeoutMs = 5000): Promise<GeoloniaGlobal> =>
+  new Promise((resolve, reject) => {
+    const start = Date.now();
+    const tick = (): void => {
+      if (window.geolonia) {
+        resolve(window.geolonia);
+        return;
+      }
+      if (Date.now() - start > timeoutMs) {
+        reject(new Error(`Geolonia Embed API did not load within ${timeoutMs}ms`));
+        return;
+      }
+      setTimeout(tick, 50);
+    };
+    tick();
+  });
 
 export const MapView = ({
-  apiKey,
+  styleId = 'geolonia/basic-v1',
   center = [139.7671, 35.6812],
   zoom = 11,
   className,
 }: MapViewProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<Map | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     let cancelled = false;
-    let map: Map | null = null;
+    let map: GeoloniaMap | null = null;
 
-    fetchStyleWithKey(apiKey)
-      .then((style) => {
+    waitForGeolonia()
+      .then((geolonia) => {
         if (cancelled || !container) return;
-        map = new Map({ container, style, center, zoom });
-        mapRef.current = map;
+        map = new geolonia.Map({ container, style: styleId, center, zoom });
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.error('[MapView] failed to initialise', err);
       });
 
     return () => {
       cancelled = true;
-      if (map) map.remove();
-      mapRef.current = null;
+      map?.remove();
     };
-  }, [apiKey, center, zoom]);
+  }, [styleId, center, zoom]);
 
-  return <div ref={containerRef} className={className} style={{ width: '100%', height: '100%' }} />;
+  return (
+    <div
+      ref={containerRef}
+      className={className}
+      style={{ width: '100%', height: '100%' }}
+    />
+  );
 };

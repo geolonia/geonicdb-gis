@@ -5,7 +5,6 @@ import { LoginPage } from '@/pages/LoginPage';
 import { AppPage } from '@/pages/AppPage';
 
 const baseUrl = import.meta.env.VITE_GEONICDB_URL ?? 'https://geonicdb.geolonia.com';
-const geoloniaApiKey = import.meta.env.VITE_GEOLONIA_API_KEY ?? 'YOUR-API-KEY';
 
 const RootRoutes = () => {
   const { status } = useAuth();
@@ -20,16 +19,7 @@ const RootRoutes = () => {
 
   return (
     <Routes>
-      <Route
-        path="/"
-        element={
-          status === 'authenticated' ? (
-            <AppPage geoloniaApiKey={geoloniaApiKey} />
-          ) : (
-            <LoginPage />
-          )
-        }
-      />
+      <Route path="/" element={status === 'authenticated' ? <AppPage /> : <LoginPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
