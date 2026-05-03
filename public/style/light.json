@@ -24,7 +24,7 @@
       "url": "https://tileserver.geolonia.com/gsi-dem/tiles.json?key=YOUR-API-KEY"
     }
   },
-  "sprite": "",
+  "sprite": "https://geoloniamaps.github.io/basic-v1/basic-v1",
   "glyphs": "https://glyphs.geolonia.com/{fontstack}/{range}.pbf",
   "layers": [
     {
