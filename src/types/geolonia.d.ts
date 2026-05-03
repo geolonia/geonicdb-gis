@@ -14,6 +14,20 @@ export interface GeoloniaMapOptions {
   bearing?: number;
 }
 
+export interface MapImageOptions {
+  pixelRatio?: number;
+  sdf?: boolean;
+  stretchX?: Array<[number, number]>;
+  stretchY?: Array<[number, number]>;
+  content?: [number, number, number, number];
+}
+
+export interface MapImageData {
+  width: number;
+  height: number;
+  data: Uint8Array | Uint8ClampedArray;
+}
+
 export interface GeoloniaMap {
   on(event: string, listener: (...args: unknown[]) => void): this;
   off(event: string, listener: (...args: unknown[]) => void): this;
@@ -25,6 +39,9 @@ export interface GeoloniaMap {
   flyTo(options: { center: LngLat; zoom?: number }): this;
   setCenter(lngLat: LngLat): this;
   setZoom(zoom: number): this;
+  hasImage(id: string): boolean;
+  addImage(id: string, image: MapImageData, options?: MapImageOptions): void;
+  removeImage(id: string): void;
 }
 
 export interface GeoloniaGlobal {

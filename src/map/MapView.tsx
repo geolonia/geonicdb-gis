@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { GeoloniaGlobal, GeoloniaMap } from '@/types/geolonia';
+import { installRoadShields } from './shields';
 
 interface MapViewProps {
   styleUrl?: string;
@@ -45,7 +46,15 @@ export const MapView = ({
     waitForGeolonia()
       .then((geolonia) => {
         if (cancelled || !container) return;
-        map = new geolonia.Map({ container, style: styleUrl, center, zoom });
+        const created = new geolonia.Map({ container, style: styleUrl, center, zoom });
+        map = created;
+        created.on('load', () => {
+          try {
+            installRoadShields(created);
+          } catch (err) {
+            console.error('[MapView] installRoadShields failed', err);
+          }
+        });
       })
       .catch((err: unknown) => {
         console.error('[MapView] failed to initialise', err);
