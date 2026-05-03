@@ -1,5 +1,6 @@
 import { MapView } from '@/map/MapView';
 import { useAuth } from '@/auth/useAuth';
+import { DataModelList } from '@/data-models/DataModelList';
 
 export const AppPage = () => {
   const { tenant, email, logout } = useAuth();
@@ -21,8 +22,13 @@ export const AppPage = () => {
           ログアウト
         </button>
       </header>
-      <main className="relative flex-1">
-        <MapView />
+      <main className="flex flex-1 overflow-hidden">
+        <aside className="w-[28rem] shrink-0 border-r border-slate-200 bg-white">
+          <DataModelList />
+        </aside>
+        <div className="relative flex-1">
+          <MapView />
+        </div>
       </main>
     </div>
   );
