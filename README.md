@@ -26,7 +26,7 @@ npm run dev
 
 | コマンド | 内容 |
 |---|---|
-| `npm run dev` | Vite 開発サーバー (http://localhost:5173) |
+| `npm run dev` | Vite 開発サーバー (http://localhost:8080) |
 | `npm run build` | 本番ビルド |
 | `npm run preview` | ビルド結果のプレビュー |
 | `npm run typecheck` | TypeScript 型チェック |
@@ -43,7 +43,7 @@ npm run dev
 
 ## デプロイ
 
-GitHub Pages に main push で自動デプロイされる（`.github/workflows/deploy.yml`）。Vite の `base` は `/geonicdb-gis/`。
+GitHub Pages もしくはカスタムドメインへ main push で自動デプロイ予定（`.github/workflows/deploy.yml`）。サブパス配信が必要になった場合は `vite.config.ts` の `base` を設定する。
 
 ## 関連プロジェクト
 
