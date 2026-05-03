@@ -9,16 +9,18 @@
 - **ステータスワークフロー** — 下書き → レビュー待ち → 公開、差し戻し / アーカイブ
 - **リアルタイム共同編集** — WebSocket 経由でほかの職員の変更を即時反映
 - **アクセス制御は GeonicDB の XACML に一任** — クライアントは権限判定を持たない
-- **GitHub Pages 配信** — 静的 SPA、OIDC PKCE で認証
+- **GitHub Pages 配信** — 静的 SPA、email + password で GeonicDB に認証
 
 ## セットアップ
 
 ```bash
 npm install
 cp .env.example .env.local
-# .env.local を編集して VITE_GEONICDB_URL / VITE_OAUTH_CLIENT_ID / VITE_GEOLONIA_API_KEY を設定
+# .env.local を編集して VITE_GEONICDB_URL / VITE_GEOLONIA_API_KEY を設定
 npm run dev
 ```
+
+ログイン画面ではテナント（自治体コード）+ メールアドレス + パスワードを入力する。GeonicDB の `/auth/login` で JWT を発行し、SDK が `tokenRefresh` で自動更新する。
 
 ## スクリプト
 

@@ -16,7 +16,7 @@
 - HashRouter（gh-pages サブパス配信を前提）
 - @geolonia/embed（地図描画は本パッケージに統一）
 - @mapbox/mapbox-gl-draw（描画 UI、CSS は `src/map/draw-overrides.css` で `.maplibregl-*` 互換に上書き）
-- @geolonia/geonicdb-sdk（OIDC PKCE はアプリ側で実装し、`db.setCredentials()` で渡す）
+- @geolonia/geonicdb-sdk（`db.login(email, password)` で認証。SDK が `tokenRefresh` で自動リフレッシュ）
 - TanStack Query 5 / zod / TailwindCSS
 
 ## ワークツリー運用
@@ -31,11 +31,18 @@ npm install
 - `dev` サーバーはワークツリーから起動する
 - 認証情報・API キーは `.env.local` で各自設定（リポジトリにコミットしない）
 
-## 進行中フェーズ
+## 認証
+
+- `POST /auth/login` (email + password) で JWT を取得（SDK の `db.login()` を使用）
+- ログインフォームは `tenant`（自治体コード）+ `email` + `password` の 3 入力（pulse と同じパターン）
+- トークンは `localStorage` に永続化、SDK の `tokenRefresh` イベントで自動更新
+- GeonicDB の `/oauth/token` は `client_credentials` 専用で SPA 用途には使えない（PKCE 未対応）。将来 IdP 連携が必要になった場合は別途検討
+
+## Phase 1 完了状況
 
 | Phase | 状態 |
 |---|---|
-| 1. リポジトリ初期化 + PKCE 認証 + 地図表示 | 進行中 |
+| 1. リポジトリ初期化 + email/password 認証 + 地図表示 | ✅ 完了 |
 | 2. Custom Data Models フェッチ | 未着手 |
 | 3. エンティティ取得 → 地図描画 | 未着手 |
 | 4. SchemaDrivenForm + 自動保存 | 未着手 |

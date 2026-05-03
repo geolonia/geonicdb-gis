@@ -1,109 +1,141 @@
-import { createContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { beginAuthorize, exchangeCode, type OAuthConfig, type TokenResponse } from '@/api/pkce';
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { GeonicDB, type RefreshedCredentials } from '@geolonia/geonicdb-sdk';
 
-const TOKEN_STORAGE_KEY = 'geonicdb-gis.tokens';
+const STORAGE_KEY = 'geonicdb-gis.auth';
 
-interface StoredTokens {
+interface StoredAuth {
+  baseUrl: string;
+  tenant: string;
+  email: string;
   accessToken: string;
-  refreshToken?: string;
-  expiresAt?: number;
+  refreshToken: string;
+  expiresAt: number;
 }
 
-const decodeJwtPayload = <T,>(token: string): T | null => {
-  try {
-    const payload = token.split('.')[1];
-    const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
-    return JSON.parse(json) as T;
-  } catch {
-    return null;
-  }
-};
-
-const loadStoredTokens = (): StoredTokens | null => {
-  const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
+const loadStored = (): StoredAuth | null => {
+  const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as StoredTokens;
+    return JSON.parse(raw) as StoredAuth;
   } catch {
     return null;
   }
 };
 
-const persistTokens = (tokens: StoredTokens): void => {
-  localStorage.setItem(TOKEN_STORAGE_KEY, JSON.stringify(tokens));
+const persist = (auth: StoredAuth): void => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
 };
 
-const clearTokens = (): void => {
-  localStorage.removeItem(TOKEN_STORAGE_KEY);
+const clear = (): void => {
+  localStorage.removeItem(STORAGE_KEY);
 };
 
-const tokensFromResponse = (res: TokenResponse): StoredTokens => ({
-  accessToken: res.access_token,
-  refreshToken: res.refresh_token,
-  expiresAt: res.expires_in ? Date.now() + res.expires_in * 1000 : undefined,
-});
+export interface LoginParams {
+  tenant: string;
+  email: string;
+  password: string;
+}
 
 export interface AuthState {
   status: 'loading' | 'unauthenticated' | 'authenticated';
-  accessToken?: string;
+  db: GeonicDB | null;
   tenant?: string;
   email?: string;
-  login: (returnTo?: string) => Promise<void>;
+  login: (params: LoginParams) => Promise<void>;
   logout: () => void;
-  handleCallback: (code: string) => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthState | null>(null);
 
-interface JwtClaims {
-  tenant?: string;
-  tenantId?: string;
-  email?: string;
-  sub?: string;
-}
-
 interface AuthProviderProps {
-  config: OAuthConfig;
+  baseUrl: string;
   children: ReactNode;
 }
 
-export const AuthProvider = ({ config, children }: AuthProviderProps) => {
-  const [tokens, setTokens] = useState<StoredTokens | null>(() => loadStoredTokens());
-  const [loading, setLoading] = useState(false);
+export const AuthProvider = ({ baseUrl, children }: AuthProviderProps) => {
+  const [auth, setAuth] = useState<StoredAuth | null>(null);
+  const [status, setStatus] = useState<AuthState['status']>('loading');
+  const dbRef = useRef<GeonicDB | null>(null);
 
+  const wireTokenRefresh = useCallback((db: GeonicDB, base: StoredAuth) => {
+    db.on('tokenRefresh', (creds: RefreshedCredentials) => {
+      const next: StoredAuth = {
+        ...base,
+        accessToken: creds.token,
+        refreshToken: creds.refreshToken ?? base.refreshToken,
+        expiresAt: Date.now() + creds.expiresIn * 1000,
+      };
+      persist(next);
+      setAuth(next);
+    });
+  }, []);
+
+  // Restore session on mount
   useEffect(() => {
-    if (tokens) persistTokens(tokens);
-  }, [tokens]);
+    const stored = loadStored();
+    if (!stored || stored.baseUrl !== baseUrl) {
+      setStatus('unauthenticated');
+      return;
+    }
+    const db = new GeonicDB({ baseUrl: stored.baseUrl, tenant: stored.tenant });
+    db.setCredentials({
+      token: stored.accessToken,
+      refreshToken: stored.refreshToken,
+      expiresIn: Math.max(0, Math.floor((stored.expiresAt - Date.now()) / 1000)),
+    });
+    wireTokenRefresh(db, stored);
+    dbRef.current = db;
+    setAuth(stored);
+    setStatus('authenticated');
+  }, [baseUrl, wireTokenRefresh]);
 
-  const claims = useMemo(
-    () => (tokens ? decodeJwtPayload<JwtClaims>(tokens.accessToken) : null),
-    [tokens],
+  const login = useCallback<AuthState['login']>(
+    async ({ tenant, email, password }) => {
+      const db = new GeonicDB({ baseUrl, tenant });
+      const data = await db.login(email, password);
+      const stored: StoredAuth = {
+        baseUrl,
+        tenant,
+        email,
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        expiresAt: Date.now() + data.expiresIn * 1000,
+      };
+      persist(stored);
+      wireTokenRefresh(db, stored);
+      dbRef.current = db;
+      setAuth(stored);
+      setStatus('authenticated');
+    },
+    [baseUrl, wireTokenRefresh],
   );
 
-  const value: AuthState = useMemo(
+  const logout = useCallback<AuthState['logout']>(() => {
+    dbRef.current?.logout();
+    dbRef.current = null;
+    clear();
+    setAuth(null);
+    setStatus('unauthenticated');
+  }, []);
+
+  const value = useMemo<AuthState>(
     () => ({
-      status: loading ? 'loading' : tokens ? 'authenticated' : 'unauthenticated',
-      accessToken: tokens?.accessToken,
-      tenant: claims?.tenant ?? claims?.tenantId,
-      email: claims?.email ?? claims?.sub,
-      login: async (returnTo) => {
-        await beginAuthorize(config, returnTo);
-      },
-      logout: () => {
-        clearTokens();
-        setTokens(null);
-      },
-      handleCallback: async (code) => {
-        setLoading(true);
-        try {
-          const res = await exchangeCode(config, code);
-          setTokens(tokensFromResponse(res));
-        } finally {
-          setLoading(false);
-        }
-      },
+      status,
+      db: dbRef.current,
+      tenant: auth?.tenant,
+      email: auth?.email,
+      login,
+      logout,
     }),
-    [tokens, claims, config, loading],
+    [status, auth, login, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

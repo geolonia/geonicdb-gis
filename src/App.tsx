@@ -3,27 +3,23 @@ import { AuthProvider } from '@/auth/AuthProvider';
 import { useAuth } from '@/auth/useAuth';
 import { LoginPage } from '@/pages/LoginPage';
 import { AppPage } from '@/pages/AppPage';
-import { AuthCallbackPage } from '@/pages/AuthCallbackPage';
-import type { OAuthConfig } from '@/api/pkce';
 
-const baseUrl = import.meta.env.VITE_GEONICDB_URL ?? '';
-
-const oauthConfig: OAuthConfig = {
-  authorizeUrl: `${baseUrl}/oauth/authorize`,
-  tokenUrl: `${baseUrl}/oauth/token`,
-  clientId: import.meta.env.VITE_OAUTH_CLIENT_ID ?? '',
-  redirectUri: `${window.location.origin}${import.meta.env.BASE_URL}#/auth/callback`,
-  scope: 'openid profile email',
-};
-
-const geoloniaApiKey = import.meta.env.VITE_GEOLONIA_API_KEY ?? '';
+const baseUrl = import.meta.env.VITE_GEONICDB_URL ?? 'https://geonicdb.geolonia.com';
+const geoloniaApiKey = import.meta.env.VITE_GEOLONIA_API_KEY ?? 'YOUR-API-KEY';
 
 const RootRoutes = () => {
   const { status } = useAuth();
 
+  if (status === 'loading') {
+    return (
+      <div className="flex h-full items-center justify-center bg-slate-50 text-sm text-slate-600">
+        読み込み中...
+      </div>
+    );
+  }
+
   return (
     <Routes>
-      <Route path="/auth/callback" element={<AuthCallbackPage />} />
       <Route
         path="/"
         element={
@@ -40,7 +36,7 @@ const RootRoutes = () => {
 };
 
 export const App = () => (
-  <AuthProvider config={oauthConfig}>
+  <AuthProvider baseUrl={baseUrl}>
     <HashRouter>
       <RootRoutes />
     </HashRouter>
