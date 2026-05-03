@@ -6,15 +6,16 @@
  * - 取得: scopeQ にこの scope と子孫を渡してフィルタ
  * - 作成: scope: [OPEN_DATA_SCOPE] を必ず付与
  * - 編集: 既存 scope を維持 (geonicdb は scope の更新を silently drop する制約あり)
+ *
+ * デフォルトは `/OpenData` 自身 + `/OpenData/<任意>` の子孫すべて。
+ * .env.local で `VITE_OPEN_DATA_SCOPE` / `VITE_OPEN_DATA_SCOPE_QUERY` を
+ * 設定すると上書きできる。
  */
-export const OPEN_DATA_SCOPE = '/OpenData';
 
-/**
- * NGSI-LD scopeQ クエリ形式の文字列。
- *
- * `/OpenData` 自身の exact match と `/OpenData/#`（任意の子孫、例:
- * `/OpenData/Takamatsu/AED`）を `;` 区切り (OR) で並べる。
- *
- * 参考: geonicdb/src/core/entities/entity.repository.ts parseScopeQuery
- */
-export const OPEN_DATA_SCOPE_QUERY = `${OPEN_DATA_SCOPE};${OPEN_DATA_SCOPE}/#`;
+const DEFAULT_SCOPE = '/OpenData';
+/** NGSI-LD scopeQ 構文: `;` は OR、`/#` は子孫マッチ (parseScopeQuery 参照) */
+const DEFAULT_SCOPE_QUERY = `${DEFAULT_SCOPE};${DEFAULT_SCOPE}/#`;
+
+export const OPEN_DATA_SCOPE = import.meta.env.VITE_OPEN_DATA_SCOPE ?? DEFAULT_SCOPE;
+export const OPEN_DATA_SCOPE_QUERY =
+  import.meta.env.VITE_OPEN_DATA_SCOPE_QUERY ?? DEFAULT_SCOPE_QUERY;
