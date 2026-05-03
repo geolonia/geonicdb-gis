@@ -1,0 +1,114 @@
+import { useCallback, useMemo } from 'react';
+import { X } from 'lucide-react';
+import { SchemaDrivenForm } from '@/forms/SchemaDrivenForm';
+import { SaveIndicator } from '@/save/SaveIndicator';
+import { useAutoSave } from '@/save/useAutoSave';
+import { useEntity } from './useEntity';
+import { extractAttrValue } from './attr';
+import { inferFieldsFromEntity, modelToFields } from '@/data-models/modelToFields';
+import type { CustomDataModel } from '@/data-models/types';
+
+interface EntityDetailPanelProps {
+  entityId: string | null;
+  /** 選択中エンティティの type に対応する Custom Data Model (なければ undefined) */
+  model?: CustomDataModel;
+  onClose: () => void;
+}
+
+const buildPropertyAttribute = (originalAttr: unknown, value: unknown): unknown => {
+  // GeoProperty / Relationship / LanguageProperty は Phase 4 では編集対象外。
+  // 元の attr が normalized 形式ならその構造を維持して value のみ差し替え。
+  if (originalAttr && typeof originalAttr === 'object' && !Array.isArray(originalAttr)) {
+    const obj = originalAttr as Record<string, unknown>;
+    if (obj.type === 'Relationship') return { type: 'Relationship', object: value };
+    if (obj.type === 'LanguageProperty') return { type: 'LanguageProperty', languageMap: value };
+    if (obj.type === 'GeoProperty') return { type: 'GeoProperty', value };
+    if (typeof obj.type === 'string') return { type: obj.type, value };
+  }
+  return { type: 'Property', value };
+};
+
+export const EntityDetailPanel = ({ entityId, model, onClose }: EntityDetailPanelProps) => {
+  const { data: entity, isLoading, error } = useEntity(entityId);
+
+  const buildAttribute = useCallback(
+    (name: string, value: unknown) => buildPropertyAttribute(entity?.[name], value),
+    [entity],
+  );
+
+  const { state: saveState, queueAttrUpdate } = useAutoSave({
+    entityId,
+    buildAttribute,
+  });
+
+  const fields = useMemo(() => {
+    if (!entity) return [];
+    if (model) return modelToFields(model);
+    return inferFieldsFromEntity(entity);
+  }, [entity, model]);
+
+  if (!entityId) return null;
+
+  return (
+    <aside className="flex w-[24rem] shrink-0 flex-col border-l border-slate-200 bg-white">
+      <header className="flex items-start justify-between border-b border-slate-200 p-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate text-sm font-semibold text-slate-800">
+            {entity?.type ?? '読み込み中…'}
+          </h3>
+          <p className="truncate font-mono text-[11px] text-slate-500" title={entityId}>
+            {entityId}
+          </p>
+          <div className="mt-1">
+            <SaveIndicator state={saveState} />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="詳細を閉じる"
+          className="rounded p-1 text-slate-500 hover:bg-slate-100"
+        >
+          <X size={16} />
+        </button>
+      </header>
+
+      <div className="flex-1 overflow-y-auto p-3">
+        {isLoading && <p className="text-sm text-slate-500">読み込み中…</p>}
+        {error && (
+          <p className="text-sm text-red-600">
+            取得に失敗: {error.message}
+          </p>
+        )}
+        {entity && (
+          <>
+            {!model && (
+              <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                Custom Data Model 未定義のため、属性形は既存値から推測しています。
+              </p>
+            )}
+            <SchemaDrivenForm
+              entity={entity}
+              fields={fields}
+              onAttrChange={queueAttrUpdate}
+            />
+            <details className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-2 text-xs">
+              <summary className="cursor-pointer text-slate-600">scope / system fields</summary>
+              <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-slate-700">
+                {JSON.stringify(
+                  {
+                    scope: entity.scope,
+                    createdAt: extractAttrValue(entity.createdAt),
+                    modifiedAt: extractAttrValue(entity.modifiedAt),
+                  },
+                  null,
+                  2,
+                )}
+              </pre>
+            </details>
+          </>
+        )}
+      </div>
+    </aside>
+  );
+};

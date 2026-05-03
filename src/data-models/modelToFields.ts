@@ -1,4 +1,8 @@
+import { extractAttrValue } from '@/entities/attr';
+import type { NgsiLdEntity } from '@/entities/types';
 import type { CustomDataModel, PropertyDetail, ValueType } from './types';
+
+const RESERVED = new Set(['id', 'type', '@context', 'createdAt', 'modifiedAt', 'observedAt', 'scope', 'expiresAt']);
 
 export type FieldKind =
   | 'string'
@@ -89,3 +93,37 @@ export const modelToFields = (model: CustomDataModel): FieldConfig[] =>
     .map(([name, detail]) => propertyToField(name, detail))
     // 必須を上に、それ以外は元の宣言順を維持
     .sort((a, b) => Number(b.required) - Number(a.required));
+
+/**
+ * Custom Data Model 未定義の型でもフォームを描画できるよう、既存エンティティの
+ * 属性形と値から FieldConfig を推測する。
+ */
+export const inferFieldsFromEntity = (entity: NgsiLdEntity): FieldConfig[] => {
+  const fields: FieldConfig[] = [];
+  for (const [name, attr] of Object.entries(entity)) {
+    if (RESERVED.has(name)) continue;
+    const ngsiType = (attr as { type?: string } | null)?.type ?? 'Property';
+    let kind: FieldKind = 'unknown';
+    if (ngsiType === 'GeoProperty') kind = 'geo';
+    else if (ngsiType === 'Relationship') kind = 'relationship';
+    else if (ngsiType === 'LanguageProperty') kind = 'language';
+    else {
+      const value = extractAttrValue(attr);
+      if (typeof value === 'string') kind = 'string';
+      else if (typeof value === 'boolean') kind = 'boolean';
+      else if (typeof value === 'number')
+        kind = Number.isInteger(value) ? 'integer' : 'number';
+      else if (Array.isArray(value)) kind = 'array';
+      else if (value && typeof value === 'object') kind = 'object';
+    }
+    fields.push({
+      name,
+      kind,
+      required: false,
+      label: name,
+      defaultValue: undefined,
+      source: { ngsiType: ngsiType as PropertyDetail['ngsiType'], valueType: kind } as PropertyDetail,
+    });
+  }
+  return fields;
+};

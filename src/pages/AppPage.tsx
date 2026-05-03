@@ -1,13 +1,28 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MapView } from '@/map/MapView';
 import { useAuth } from '@/auth/useAuth';
 import { DataModelList } from '@/data-models/DataModelList';
 import { useEntities } from '@/entities/useEntities';
+import { useCustomDataModels } from '@/data-models/useCustomDataModels';
+import { EntityDetailPanel } from '@/entities/EntityDetailPanel';
 
 export const AppPage = () => {
   const { tenant, email, logout } = useAuth();
   const [selectedType, setSelectedType] = useState<string | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
+
   const { data: entities, isFetching: entitiesFetching } = useEntities({ type: selectedType });
+  const { data: models } = useCustomDataModels();
+
+  // 型を切り替えたら既存の選択は外す
+  useEffect(() => {
+    setSelectedEntityId(null);
+  }, [selectedType]);
+
+  const selectedModel = useMemo(
+    () => models?.find((m) => m.type === selectedType),
+    [models, selectedType],
+  );
 
   return (
     <div className="flex h-full flex-col">
@@ -35,13 +50,20 @@ export const AppPage = () => {
           />
         </aside>
         <div className="relative flex-1">
-          <MapView entities={entities} />
+          <MapView entities={entities} onFeatureClick={setSelectedEntityId} />
           {entitiesFetching && (
             <div className="pointer-events-none absolute right-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-slate-600 shadow">
               エンティティを読み込み中...
             </div>
           )}
         </div>
+        {selectedEntityId && (
+          <EntityDetailPanel
+            entityId={selectedEntityId}
+            model={selectedModel}
+            onClose={() => setSelectedEntityId(null)}
+          />
+        )}
       </main>
     </div>
   );
