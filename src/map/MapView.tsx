@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react';
 import type { GeoloniaGlobal, GeoloniaMap } from '@/types/geolonia';
 
 interface MapViewProps {
-  styleId?: string;
+  styleUrl?: string;
   center?: [number, number];
   zoom?: number;
   className?: string;
 }
+
+const DEFAULT_STYLE = `${import.meta.env.BASE_URL}style/light.json`;
 
 const waitForGeolonia = (timeoutMs = 5000): Promise<GeoloniaGlobal> =>
   new Promise((resolve, reject) => {
@@ -26,7 +28,7 @@ const waitForGeolonia = (timeoutMs = 5000): Promise<GeoloniaGlobal> =>
   });
 
 export const MapView = ({
-  styleId = 'geolonia/basic-v1',
+  styleUrl = DEFAULT_STYLE,
   center = [139.7671, 35.6812],
   zoom = 11,
   className,
@@ -43,7 +45,7 @@ export const MapView = ({
     waitForGeolonia()
       .then((geolonia) => {
         if (cancelled || !container) return;
-        map = new geolonia.Map({ container, style: styleId, center, zoom });
+        map = new geolonia.Map({ container, style: styleUrl, center, zoom });
       })
       .catch((err: unknown) => {
         console.error('[MapView] failed to initialise', err);
@@ -53,7 +55,7 @@ export const MapView = ({
       cancelled = true;
       map?.remove();
     };
-  }, [styleId, center, zoom]);
+  }, [styleUrl, center, zoom]);
 
   return (
     <div
