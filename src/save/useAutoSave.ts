@@ -62,11 +62,8 @@ export const useAutoSave = ({ entityId, buildAttribute }: UseAutoSaveArgs) => {
     setState((s) => ({ ...s, status: 'saving', error: undefined }));
 
     try {
-      await db.request(
-        'PATCH',
-        `/ngsi-ld/v1/entities/${encodeURIComponent(entityId)}/attrs`,
-        queued,
-      );
+      // SDK の updateEntity は 204 / 空ボディに対応している
+      await db.updateEntity(entityId, queued);
       setState({ status: 'saved', lastSavedAt: Date.now() });
       // サーバ正本で再フェッチ (canceled in-flight は問題なく扱われる)
       await queryClient.invalidateQueries({ queryKey: entityQueryKey(tenant, entityId) });

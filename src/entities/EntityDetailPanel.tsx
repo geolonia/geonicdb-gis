@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
 import { SchemaDrivenForm } from '@/forms/SchemaDrivenForm';
 import { SaveIndicator } from '@/save/SaveIndicator';
 import { useAutoSave } from '@/save/useAutoSave';
@@ -7,12 +7,14 @@ import { useEntity } from './useEntity';
 import { extractAttrValue } from './attr';
 import { inferFieldsFromEntity, modelToFields } from '@/data-models/modelToFields';
 import type { CustomDataModel } from '@/data-models/types';
+import type { NgsiLdEntity } from './types';
 
 interface EntityDetailPanelProps {
   entityId: string | null;
   /** 選択中エンティティの type に対応する Custom Data Model (なければ undefined) */
   model?: CustomDataModel;
   onClose: () => void;
+  onDelete?: (entity: NgsiLdEntity) => void;
 }
 
 const buildPropertyAttribute = (originalAttr: unknown, value: unknown): unknown => {
@@ -28,7 +30,12 @@ const buildPropertyAttribute = (originalAttr: unknown, value: unknown): unknown 
   return { type: 'Property', value };
 };
 
-export const EntityDetailPanel = ({ entityId, model, onClose }: EntityDetailPanelProps) => {
+export const EntityDetailPanel = ({
+  entityId,
+  model,
+  onClose,
+  onDelete,
+}: EntityDetailPanelProps) => {
   const { data: entity, isLoading, error } = useEntity(entityId);
 
   const buildAttribute = useCallback(
@@ -63,14 +70,27 @@ export const EntityDetailPanel = ({ entityId, model, onClose }: EntityDetailPane
             <SaveIndicator state={saveState} />
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="詳細を閉じる"
-          className="rounded p-1 text-slate-500 hover:bg-slate-100"
-        >
-          <X size={16} />
-        </button>
+        <div className="flex items-start gap-1">
+          {entity && onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(entity)}
+              aria-label="このエンティティを削除"
+              title="削除"
+              className="rounded p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 size={16} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="詳細を閉じる"
+            className="rounded p-1 text-slate-500 hover:bg-slate-100"
+          >
+            <X size={16} />
+          </button>
+        </div>
       </header>
 
       <div className="flex-1 overflow-y-auto p-3">

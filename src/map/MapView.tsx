@@ -15,6 +15,8 @@ interface MapViewProps {
   className?: string;
   entities?: NgsiLdEntity[];
   onFeatureClick?: (entityId: string) => void;
+  /** 既存のマーカー以外（空き地）をクリックしたときに lng/lat を返す */
+  onMapClick?: (lngLat: [number, number]) => void;
 }
 
 const DEFAULT_STYLE = `${import.meta.env.BASE_URL}style/light.json`;
@@ -110,16 +112,23 @@ export const MapView = ({
   className,
   entities,
   onFeatureClick,
+  onMapClick,
 }: MapViewProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GeoloniaMap | null>(null);
   const loadedRef = useRef(false);
   const onFeatureClickRef = useRef(onFeatureClick);
+  const onMapClickRef = useRef(onMapClick);
+  // マーカークリック直後に発火する map 全体の click を抑止するためのフラグ
+  const featureHitRef = useRef(false);
 
-  // Keep latest click handler without re-binding the listener
+  // Keep latest click handlers without re-binding the listener
   useEffect(() => {
     onFeatureClickRef.current = onFeatureClick;
   }, [onFeatureClick]);
+  useEffect(() => {
+    onMapClickRef.current = onMapClick;
+  }, [onMapClick]);
 
   // Initialise the map once
   useEffect(() => {
@@ -149,6 +158,7 @@ export const MapView = ({
 
         for (const layerId of [POINT_LAYER, LINE_LAYER, FILL_LAYER]) {
           created.on('click', layerId, (e: unknown) => {
+            featureHitRef.current = true;
             const ev = e as { features?: Array<{ properties?: { id?: string } }> };
             const id = ev.features?.[0]?.properties?.id;
             if (id) onFeatureClickRef.current?.(id);
@@ -160,6 +170,17 @@ export const MapView = ({
             created.getCanvas().style.cursor = '';
           });
         }
+
+        // 空き地クリック (マーカー以外) で onMapClick を発火。レイヤー click が
+        // 先に走って featureHitRef を立てるので、そのときは抑止する。
+        created.on('click', (e: unknown) => {
+          if (featureHitRef.current) {
+            featureHitRef.current = false;
+            return;
+          }
+          const ev = e as { lngLat?: { lng: number; lat: number } };
+          if (ev.lngLat) onMapClickRef.current?.([ev.lngLat.lng, ev.lngLat.lat]);
+        });
       })
       .catch((err: unknown) => {
         console.error('[MapView] failed to initialise', err);
