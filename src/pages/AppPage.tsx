@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MapView } from '@/map/MapView';
+import { MapView, type DrawMode } from '@/map/MapView';
 import { useAuth } from '@/auth/useAuth';
 import { DataModelList } from '@/data-models/DataModelList';
 import { useEntities } from '@/entities/useEntities';
@@ -8,7 +8,7 @@ import { EntityDetailPanel } from '@/entities/EntityDetailPanel';
 import { CreateEntityDialog } from '@/entities/CreateEntityDialog';
 import { useCreateEntity, useDeleteEntity } from '@/entities/mutations';
 import { UndoToast } from '@/save/UndoToast';
-import type { NgsiLdEntity } from '@/entities/types';
+import type { GeoJsonGeometry, NgsiLdEntity } from '@/entities/types';
 
 interface DeletedSnapshot {
   entity: NgsiLdEntity;
@@ -18,7 +18,8 @@ export const AppPage = () => {
   const { tenant, email, logout } = useAuth();
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-  const [createAt, setCreateAt] = useState<[number, number] | null>(null);
+  const [pendingGeometry, setPendingGeometry] = useState<GeoJsonGeometry | null>(null);
+  const [drawMode, setDrawMode] = useState<DrawMode>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedSnapshot | null>(null);
 
@@ -39,14 +40,12 @@ export const AppPage = () => {
   );
 
   const handleCreate = async (type: string) => {
-    if (!createAt) return;
+    if (!pendingGeometry) return;
     setCreateError(null);
     try {
-      const id = await createMutation.mutateAsync({ type, lngLat: createAt });
-      setCreateAt(null);
-      // 作成された型に切り替えて選択 (型が変わると selectedEntityId は useEffect で外れるので、後でセット)
+      const id = await createMutation.mutateAsync({ type, geometry: pendingGeometry });
+      setPendingGeometry(null);
       setSelectedType(type);
-      // useEffect で selectedEntityId が null にされた直後に上書き
       setTimeout(() => setSelectedEntityId(id), 0);
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : '作成に失敗しました');
@@ -55,7 +54,6 @@ export const AppPage = () => {
 
   const handleDelete = async (entity: NgsiLdEntity) => {
     setSelectedEntityId(null);
-    // Undo 用のスナップショットは先に積んでおく (DELETE 失敗時にロールバック)
     setDeletedSnapshot({ entity });
     try {
       await deleteMutation.mutateAsync(entity.id);
@@ -68,14 +66,14 @@ export const AppPage = () => {
   const handleUndo = async () => {
     if (!deletedSnapshot) return;
     const e = deletedSnapshot.entity;
-    const lngLat: [number, number] =
-      (e.location as { value?: { coordinates?: [number, number] } })?.value?.coordinates ??
-      [139.7671, 35.6812];
+    const geometry =
+      (e.location as { value?: GeoJsonGeometry })?.value ??
+      ({ type: 'Point', coordinates: [139.7671, 35.6812] } as GeoJsonGeometry);
     const { id, type, scope, ...rest } = e;
-    void id; void type; void scope; // 名前衝突回避のため分離
+    void id; void type; void scope;
     await createMutation.mutateAsync({
       type: e.type,
-      lngLat,
+      geometry,
       id: e.id,
       scope: Array.isArray(e.scope) ? e.scope : undefined,
       extraAttrs: Object.fromEntries(
@@ -85,6 +83,17 @@ export const AppPage = () => {
       ),
     });
     setSelectedEntityId(e.id);
+  };
+
+  const handleMapClick = (lngLat: [number, number]) => {
+    setCreateError(null);
+    setPendingGeometry({ type: 'Point', coordinates: lngLat });
+  };
+
+  const handleGeometryDrawn = (geometry: GeoJsonGeometry) => {
+    setDrawMode(null);
+    setCreateError(null);
+    setPendingGeometry(geometry);
   };
 
   return (
@@ -116,19 +125,16 @@ export const AppPage = () => {
           <MapView
             entities={entities}
             onFeatureClick={setSelectedEntityId}
-            onMapClick={(lngLat) => {
-              setCreateError(null);
-              setCreateAt(lngLat);
-            }}
+            onMapClick={handleMapClick}
+            drawMode={drawMode}
+            onGeometryDrawn={handleGeometryDrawn}
           />
           {entitiesFetching && (
             <div className="pointer-events-none absolute right-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-slate-600 shadow">
               エンティティを読み込み中...
             </div>
           )}
-          <div className="pointer-events-none absolute left-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-slate-600 shadow">
-            地図上の任意位置をクリックで新規作成
-          </div>
+          <DrawToolbar mode={drawMode} onChange={setDrawMode} />
         </div>
         {selectedEntityId && (
           <EntityDetailPanel
@@ -140,15 +146,15 @@ export const AppPage = () => {
         )}
       </main>
 
-      {createAt && (
+      {pendingGeometry && (
         <CreateEntityDialog
-          lngLat={createAt}
+          geometry={pendingGeometry}
           defaultType={selectedType}
           busy={createMutation.isPending}
           error={createError}
           onSubmit={(t) => void handleCreate(t)}
           onClose={() => {
-            setCreateAt(null);
+            setPendingGeometry(null);
             setCreateError(null);
           }}
         />
@@ -160,6 +166,51 @@ export const AppPage = () => {
           onUndo={handleUndo}
           onDismiss={() => setDeletedSnapshot(null)}
         />
+      )}
+    </div>
+  );
+};
+
+interface DrawToolbarProps {
+  mode: DrawMode;
+  onChange: (mode: DrawMode) => void;
+}
+
+const DrawToolbar = ({ mode, onChange }: DrawToolbarProps) => {
+  const buttonClass = (active: boolean) =>
+    `rounded-md border px-2.5 py-1 text-xs ${
+      active
+        ? 'border-teal-600 bg-teal-600 text-white'
+        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+    }`;
+  return (
+    <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-md bg-white/90 p-1 shadow">
+      <span className="px-1 text-[11px] text-slate-500">作成:</span>
+      <button
+        type="button"
+        className={buttonClass(mode === null)}
+        onClick={() => onChange(null)}
+      >
+        Point (クリック)
+      </button>
+      <button
+        type="button"
+        className={buttonClass(mode === 'line')}
+        onClick={() => onChange(mode === 'line' ? null : 'line')}
+      >
+        Line
+      </button>
+      <button
+        type="button"
+        className={buttonClass(mode === 'polygon')}
+        onClick={() => onChange(mode === 'polygon' ? null : 'polygon')}
+      >
+        Polygon
+      </button>
+      {mode && (
+        <span className="ml-1 text-[11px] text-slate-500">
+          地図上で頂点をクリック / ダブルクリックで終了
+        </span>
       )}
     </div>
   );

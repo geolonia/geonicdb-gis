@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { useCustomDataModels } from '@/data-models/useCustomDataModels';
 import { useEntityTypes } from './useEntityTypes';
+import type { GeoJsonGeometry } from './types';
 
 interface CreateEntityDialogProps {
-  /** 作成位置 (lng, lat) */
-  lngLat: [number, number];
+  /** 作成対象の geometry (Point / LineString / Polygon ...) */
+  geometry: GeoJsonGeometry;
   /** 既定で選択する型 (サイドバーでハイライト中の型) */
   defaultType?: string | null;
   busy?: boolean;
@@ -14,8 +15,25 @@ interface CreateEntityDialogProps {
   onClose: () => void;
 }
 
+const summarizeGeometry = (g: GeoJsonGeometry): string => {
+  switch (g.type) {
+    case 'Point': {
+      const [lng, lat] = g.coordinates as [number, number];
+      return `Point: ${lng.toFixed(6)}, ${lat.toFixed(6)}`;
+    }
+    case 'LineString':
+      return `LineString (${g.coordinates.length} 頂点)`;
+    case 'Polygon': {
+      const ring = g.coordinates[0] ?? [];
+      return `Polygon (外周 ${Math.max(ring.length - 1, 0)} 頂点)`;
+    }
+    default:
+      return g.type;
+  }
+};
+
 export const CreateEntityDialog = ({
-  lngLat,
+  geometry,
   defaultType,
   busy,
   error,
@@ -53,7 +71,7 @@ export const CreateEntityDialog = ({
           <div>
             <h2 className="text-sm font-semibold text-slate-800">エンティティを新規作成</h2>
             <p className="mt-1 font-mono text-[11px] text-slate-500">
-              位置: {lngLat[0].toFixed(6)}, {lngLat[1].toFixed(6)}
+              {summarizeGeometry(geometry)}
             </p>
           </div>
           <button

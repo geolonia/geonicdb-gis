@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/auth/useAuth';
 import { OPEN_DATA_SCOPE } from '@/config';
-import type { NgsiLdEntity } from './types';
+import type { GeoJsonGeometry, NgsiLdEntity } from './types';
 
 const randomSuffix = (): string => {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
@@ -15,7 +15,7 @@ export const buildEntityId = (type: string, suffix?: string): string =>
 
 interface CreateEntityArgs {
   type: string;
-  lngLat: [number, number];
+  geometry: GeoJsonGeometry;
   /** 任意の追加属性 (省略時は location のみ) */
   extraAttrs?: Record<string, unknown>;
   /** 既存 ID で再作成したい場合 (Undo 用) */
@@ -28,7 +28,7 @@ export const useCreateEntity = () => {
   const { db } = useAuth();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ type, lngLat, extraAttrs, id, scope }: CreateEntityArgs) => {
+    mutationFn: async ({ type, geometry, extraAttrs, id, scope }: CreateEntityArgs) => {
       if (!db) throw new Error('SDK 未初期化');
       const entityId = id ?? buildEntityId(type);
       const body: NgsiLdEntity = {
@@ -38,7 +38,7 @@ export const useCreateEntity = () => {
         scope: scope ?? [OPEN_DATA_SCOPE],
         location: {
           type: 'GeoProperty',
-          value: { type: 'Point', coordinates: lngLat },
+          value: geometry,
         },
         ...(extraAttrs ?? {}),
       } as NgsiLdEntity;

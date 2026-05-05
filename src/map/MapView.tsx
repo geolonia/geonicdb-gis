@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react';
+import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import type { GeoloniaGlobal, GeoloniaMap, GeoJsonSource } from '@/types/geolonia';
-import type { NgsiLdEntity } from '@/entities/types';
+import type { GeoJsonGeometry, NgsiLdEntity } from '@/entities/types';
 import {
   computeBounds,
   entitiesToFeatureCollection,
   type EntityFeatureCollection,
 } from '@/entities/geojson';
 import { installRoadShields } from './shields';
+
+export type DrawMode = 'line' | 'polygon' | null;
 
 interface MapViewProps {
   styleUrl?: string;
@@ -15,8 +18,12 @@ interface MapViewProps {
   className?: string;
   entities?: NgsiLdEntity[];
   onFeatureClick?: (entityId: string) => void;
-  /** 既存のマーカー以外（空き地）をクリックしたときに lng/lat を返す */
+  /** 既存のマーカー以外（空き地）をクリックしたときに lng/lat を返す。drawMode が null のときのみ発火 */
   onMapClick?: (lngLat: [number, number]) => void;
+  /** Draw モード。null なら通常のクリック動作 */
+  drawMode?: DrawMode;
+  /** Draw が完了したときに新しい geometry を返す。直後に drawMode を null に戻すこと */
+  onGeometryDrawn?: (geometry: GeoJsonGeometry) => void;
 }
 
 const DEFAULT_STYLE = `${import.meta.env.BASE_URL}style/light.json`;
@@ -113,12 +120,17 @@ export const MapView = ({
   entities,
   onFeatureClick,
   onMapClick,
+  drawMode = null,
+  onGeometryDrawn,
 }: MapViewProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GeoloniaMap | null>(null);
+  const drawRef = useRef<MapboxDraw | null>(null);
   const loadedRef = useRef(false);
   const onFeatureClickRef = useRef(onFeatureClick);
   const onMapClickRef = useRef(onMapClick);
+  const onGeometryDrawnRef = useRef(onGeometryDrawn);
+  const drawModeRef = useRef<DrawMode>(drawMode);
   // マーカークリック直後に発火する map 全体の click を抑止するためのフラグ
   const featureHitRef = useRef(false);
 
@@ -129,6 +141,9 @@ export const MapView = ({
   useEffect(() => {
     onMapClickRef.current = onMapClick;
   }, [onMapClick]);
+  useEffect(() => {
+    onGeometryDrawnRef.current = onGeometryDrawn;
+  }, [onGeometryDrawn]);
 
   // Initialise the map once
   useEffect(() => {
@@ -142,6 +157,16 @@ export const MapView = ({
         if (cancelled || !container) return;
         const created = new geolonia.Map({ container, style: styleUrl, center, zoom });
         mapRef.current = created;
+
+        // mapbox-gl-draw を組み込む。組み込みコントロールは使わず、自前 UI から
+        // changeMode() を呼んで切り替える (CSS クラス衝突を回避)
+        const draw = new MapboxDraw({
+          displayControlsDefault: false,
+          controls: {},
+        });
+        // mapbox-gl-draw は MapLibre の addControl と互換 (IControl 互換)
+        created.addControl(draw as unknown as Parameters<GeoloniaMap['addControl']>[0]);
+        drawRef.current = draw;
 
         created.on('load', () => {
           try {
@@ -171,15 +196,25 @@ export const MapView = ({
           });
         }
 
-        // 空き地クリック (マーカー以外) で onMapClick を発火。レイヤー click が
-        // 先に走って featureHitRef を立てるので、そのときは抑止する。
+        // 空き地クリック (マーカー以外、Draw 非アクティブ時) で onMapClick を発火
         created.on('click', (e: unknown) => {
+          if (drawModeRef.current) return; // Draw が click を消費する
           if (featureHitRef.current) {
             featureHitRef.current = false;
             return;
           }
           const ev = e as { lngLat?: { lng: number; lat: number } };
           if (ev.lngLat) onMapClickRef.current?.([ev.lngLat.lng, ev.lngLat.lat]);
+        });
+
+        // Draw 完了 → geometry を呼び出し元へ。直後に呼び出し元が drawMode を null に戻す
+        created.on('draw.create', (e: unknown) => {
+          const ev = e as { features?: Array<{ geometry?: GeoJsonGeometry; id?: string }> };
+          const f = ev.features?.[0];
+          if (!f?.geometry) return;
+          // Draw が描画中の一時 feature を残さないよう削除
+          if (f.id != null) draw.delete(String(f.id));
+          onGeometryDrawnRef.current?.(f.geometry);
         });
       })
       .catch((err: unknown) => {
@@ -190,6 +225,7 @@ export const MapView = ({
       cancelled = true;
       mapRef.current?.remove();
       mapRef.current = null;
+      drawRef.current = null;
       loadedRef.current = false;
     };
     // We deliberately omit `entities` here — entity rendering is handled by the
@@ -210,6 +246,16 @@ export const MapView = ({
       map.fitBounds(bounds, { padding: 80 });
     }
   }, [entities]);
+
+  // Drive Draw mode imperatively from React state
+  useEffect(() => {
+    drawModeRef.current = drawMode;
+    const draw = drawRef.current;
+    if (!draw) return;
+    if (drawMode === 'line') draw.changeMode('draw_line_string');
+    else if (drawMode === 'polygon') draw.changeMode('draw_polygon');
+    else draw.changeMode('simple_select');
+  }, [drawMode]);
 
   return (
     <div
