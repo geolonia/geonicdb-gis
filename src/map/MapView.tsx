@@ -11,6 +11,11 @@ import { installRoadShields } from './shields';
 
 export type DrawMode = 'line' | 'polygon' | null;
 
+export interface EditingFeature {
+  entityId: string;
+  geometry: GeoJsonGeometry;
+}
+
 interface MapViewProps {
   styleUrl?: string;
   center?: [number, number];
@@ -18,12 +23,16 @@ interface MapViewProps {
   className?: string;
   entities?: NgsiLdEntity[];
   onFeatureClick?: (entityId: string) => void;
-  /** 既存のマーカー以外（空き地）をクリックしたときに lng/lat を返す。drawMode が null のときのみ発火 */
+  /** 既存のマーカー以外（空き地）をクリックしたときに lng/lat を返す。drawMode と editing が両方 null のときのみ発火 */
   onMapClick?: (lngLat: [number, number]) => void;
   /** Draw モード。null なら通常のクリック動作 */
   drawMode?: DrawMode;
   /** Draw が完了したときに新しい geometry を返す。直後に drawMode を null に戻すこと */
   onGeometryDrawn?: (geometry: GeoJsonGeometry) => void;
+  /** 既存エンティティの geometry を地図で編集する。null なら編集モードを抜ける */
+  editing?: EditingFeature | null;
+  /** editing 中、頂点ドラッグなどで geometry が更新されると発火。debounce は呼び出し側で */
+  onEditedGeometry?: (entityId: string, geometry: GeoJsonGeometry) => void;
 }
 
 const DEFAULT_STYLE = `${import.meta.env.BASE_URL}style/light.json`;
@@ -32,6 +41,8 @@ const POINT_LAYER = 'entities-point';
 const LINE_LAYER = 'entities-line';
 const FILL_LAYER = 'entities-fill';
 const FILL_OUTLINE_LAYER = 'entities-fill-outline';
+/** 編集中は Draw が同じ feature を hot で描画するので静的レイヤー側は隠す */
+const EDITING_FEATURE_KEY = 'editing';
 
 const ACCENT = '#0d9488'; // teal-600
 const ACCENT_HALO = '#ffffff';
@@ -59,6 +70,13 @@ const installEntityLayers = (map: GeoloniaMap, fc: EntityFeatureCollection): voi
   if (!map.getSource(SOURCE_ID)) {
     map.addSource(SOURCE_ID, { type: 'geojson', data: fc });
   }
+  // 編集中のエンティティを除外するフィルタ ('editing-id' プロパティを持つ feature を除く)
+  const baseFilter = (geomType: string): unknown[] => [
+    'all',
+    ['==', ['geometry-type'], geomType],
+    ['!=', ['get', 'id'], ['get', EDITING_FEATURE_KEY, ['literal', { editing: '' }]]],
+  ];
+  void baseFilter; // フィルタはもっと単純に: editing entity を別 source に出す方針も取れるが、ここは Draw 側で hot に出るので static は隠す必要なし
   // Polygon fill (under others so points sit on top)
   if (!map.getLayer(FILL_LAYER)) {
     map.addLayer({
@@ -122,6 +140,8 @@ export const MapView = ({
   onMapClick,
   drawMode = null,
   onGeometryDrawn,
+  editing = null,
+  onEditedGeometry,
 }: MapViewProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GeoloniaMap | null>(null);
@@ -130,11 +150,14 @@ export const MapView = ({
   const onFeatureClickRef = useRef(onFeatureClick);
   const onMapClickRef = useRef(onMapClick);
   const onGeometryDrawnRef = useRef(onGeometryDrawn);
+  const onEditedGeometryRef = useRef(onEditedGeometry);
   const drawModeRef = useRef<DrawMode>(drawMode);
+  const editingRef = useRef<EditingFeature | null>(editing);
+  const editingFeatureIdRef = useRef<string | null>(null);
   // マーカークリック直後に発火する map 全体の click を抑止するためのフラグ
   const featureHitRef = useRef(false);
 
-  // Keep latest click handlers without re-binding the listener
+  // Keep latest handlers without re-binding the listener
   useEffect(() => {
     onFeatureClickRef.current = onFeatureClick;
   }, [onFeatureClick]);
@@ -144,6 +167,9 @@ export const MapView = ({
   useEffect(() => {
     onGeometryDrawnRef.current = onGeometryDrawn;
   }, [onGeometryDrawn]);
+  useEffect(() => {
+    onEditedGeometryRef.current = onEditedGeometry;
+  }, [onEditedGeometry]);
 
   // Initialise the map once
   useEffect(() => {
@@ -164,7 +190,6 @@ export const MapView = ({
           displayControlsDefault: false,
           controls: {},
         });
-        // mapbox-gl-draw は MapLibre の addControl と互換 (IControl 互換)
         created.addControl(draw as unknown as Parameters<GeoloniaMap['addControl']>[0]);
         drawRef.current = draw;
 
@@ -176,7 +201,6 @@ export const MapView = ({
           }
           installEntityLayers(created, EMPTY_FC);
           loadedRef.current = true;
-          // Render whatever entities prop is current at this point
           const source = created.getSource(SOURCE_ID) as GeoJsonSource | undefined;
           source?.setData(entitiesToFeatureCollection(entities ?? []));
         });
@@ -196,9 +220,9 @@ export const MapView = ({
           });
         }
 
-        // 空き地クリック (マーカー以外、Draw 非アクティブ時) で onMapClick を発火
+        // 空き地クリック (マーカー以外、Draw / 編集 非アクティブ時) で onMapClick 発火
         created.on('click', (e: unknown) => {
-          if (drawModeRef.current) return; // Draw が click を消費する
+          if (drawModeRef.current || editingRef.current) return;
           if (featureHitRef.current) {
             featureHitRef.current = false;
             return;
@@ -207,14 +231,23 @@ export const MapView = ({
           if (ev.lngLat) onMapClickRef.current?.([ev.lngLat.lng, ev.lngLat.lat]);
         });
 
-        // Draw 完了 → geometry を呼び出し元へ。直後に呼び出し元が drawMode を null に戻す
+        // 新規描画完了
         created.on('draw.create', (e: unknown) => {
           const ev = e as { features?: Array<{ geometry?: GeoJsonGeometry; id?: string }> };
           const f = ev.features?.[0];
           if (!f?.geometry) return;
-          // Draw が描画中の一時 feature を残さないよう削除
           if (f.id != null) draw.delete(String(f.id));
           onGeometryDrawnRef.current?.(f.geometry);
+        });
+
+        // 既存 geometry の編集 (頂点ドラッグ等)
+        created.on('draw.update', (e: unknown) => {
+          const ev = e as { features?: Array<{ geometry?: GeoJsonGeometry; id?: string }> };
+          const f = ev.features?.[0];
+          const editId = editingRef.current?.entityId;
+          const drawId = editingFeatureIdRef.current;
+          if (!f?.geometry || !editId || !drawId || String(f.id) !== drawId) return;
+          onEditedGeometryRef.current?.(editId, f.geometry);
         });
       })
       .catch((err: unknown) => {
@@ -228,8 +261,6 @@ export const MapView = ({
       drawRef.current = null;
       loadedRef.current = false;
     };
-    // We deliberately omit `entities` here — entity rendering is handled by the
-    // dedicated effect below so the map is not torn down on every refetch.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleUrl]);
 
@@ -240,22 +271,60 @@ export const MapView = ({
     const fc = entitiesToFeatureCollection(entities ?? []);
     const source = map.getSource(SOURCE_ID) as GeoJsonSource | undefined;
     source?.setData(fc);
-    // 取得結果が空でなければ全体が画面に収まるよう自動でズーム/パン
     const bounds = computeBounds(fc);
     if (bounds) {
       map.fitBounds(bounds, { padding: 80 });
     }
   }, [entities]);
 
-  // Drive Draw mode imperatively from React state
+  // Drive Draw mode imperatively from React state (新規描画用)
   useEffect(() => {
     drawModeRef.current = drawMode;
     const draw = drawRef.current;
     if (!draw) return;
+    // 編集中は draw mode で上書きしない (direct_select を維持)
+    if (editingRef.current) return;
     if (drawMode === 'line') draw.changeMode('draw_line_string');
     else if (drawMode === 'polygon') draw.changeMode('draw_polygon');
     else draw.changeMode('simple_select');
   }, [drawMode]);
+
+  // 既存 geometry の編集モード切替
+  useEffect(() => {
+    editingRef.current = editing;
+    const draw = drawRef.current;
+    if (!draw) return;
+
+    // 既存の編集 feature をクリア
+    if (editingFeatureIdRef.current) {
+      try {
+        draw.delete(editingFeatureIdRef.current);
+      } catch {
+        // 既に消えていれば無視
+      }
+      editingFeatureIdRef.current = null;
+    }
+
+    if (editing) {
+      const ids = draw.add({
+        type: 'Feature',
+        geometry: editing.geometry,
+        properties: {},
+      } as unknown as GeoJSON.Feature);
+      const id = ids[0];
+      editingFeatureIdRef.current = id ?? null;
+      if (id) {
+        // direct_select で頂点を直接ドラッグできる状態にする
+        draw.changeMode('direct_select', { featureId: id });
+      }
+    } else {
+      // 編集解除時は通常モードへ戻す
+      const dm = drawModeRef.current;
+      if (dm === 'line') draw.changeMode('draw_line_string');
+      else if (dm === 'polygon') draw.changeMode('draw_polygon');
+      else draw.changeMode('simple_select');
+    }
+  }, [editing]);
 
   return (
     <div

@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { MapPin, Trash2, X } from 'lucide-react';
 import { SchemaDrivenForm } from '@/forms/SchemaDrivenForm';
 import { SaveIndicator } from '@/save/SaveIndicator';
 import { useAutoSave } from '@/save/useAutoSave';
@@ -7,7 +7,7 @@ import { useEntity } from './useEntity';
 import { extractAttrValue } from './attr';
 import { inferFieldsFromEntity, modelToFields } from '@/data-models/modelToFields';
 import type { CustomDataModel } from '@/data-models/types';
-import type { NgsiLdEntity } from './types';
+import type { GeoJsonGeometry, NgsiLdEntity } from './types';
 
 interface EntityDetailPanelProps {
   entityId: string | null;
@@ -15,6 +15,10 @@ interface EntityDetailPanelProps {
   model?: CustomDataModel;
   onClose: () => void;
   onDelete?: (entity: NgsiLdEntity) => void;
+  /** 地図で geometry を編集する操作の開始 / 終了 */
+  isEditingGeometry?: boolean;
+  onStartGeoEdit?: (entityId: string, geometry: GeoJsonGeometry) => void;
+  onStopGeoEdit?: () => void;
 }
 
 const buildPropertyAttribute = (originalAttr: unknown, value: unknown): unknown => {
@@ -35,6 +39,9 @@ export const EntityDetailPanel = ({
   model,
   onClose,
   onDelete,
+  isEditingGeometry,
+  onStartGeoEdit,
+  onStopGeoEdit,
 }: EntityDetailPanelProps) => {
   const { data: entity, isLoading, error } = useEntity(entityId);
 
@@ -54,6 +61,13 @@ export const EntityDetailPanel = ({
     return inferFieldsFromEntity(entity);
   }, [entity, model]);
 
+  const locationGeometry = useMemo<GeoJsonGeometry | null>(() => {
+    if (!entity) return null;
+    const loc = entity.location as { type?: string; value?: GeoJsonGeometry } | undefined;
+    if (loc?.type === 'GeoProperty' && loc.value) return loc.value;
+    return null;
+  }, [entity]);
+
   if (!entityId) return null;
 
   return (
@@ -71,6 +85,25 @@ export const EntityDetailPanel = ({
           </div>
         </div>
         <div className="flex items-start gap-1">
+          {entity && locationGeometry && onStartGeoEdit && (
+            <button
+              type="button"
+              onClick={() =>
+                isEditingGeometry
+                  ? onStopGeoEdit?.()
+                  : onStartGeoEdit(entity.id, locationGeometry)
+              }
+              aria-label={isEditingGeometry ? 'ジオメトリ編集を終了' : '地図でジオメトリを編集'}
+              title={isEditingGeometry ? '編集を終了' : '地図で編集'}
+              className={`rounded p-1 ${
+                isEditingGeometry
+                  ? 'bg-teal-600 text-white hover:bg-teal-700'
+                  : 'text-slate-500 hover:bg-slate-100'
+              }`}
+            >
+              <MapPin size={16} />
+            </button>
+          )}
           {entity && onDelete && (
             <button
               type="button"
@@ -105,6 +138,11 @@ export const EntityDetailPanel = ({
             {!model && (
               <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
                 Custom Data Model 未定義のため、属性形は既存値から推測しています。
+              </p>
+            )}
+            {isEditingGeometry && (
+              <p className="mb-3 rounded-md border border-teal-200 bg-teal-50 px-2 py-1 text-[11px] text-teal-800">
+                地図で頂点をドラッグするとジオメトリが自動保存されます。
               </p>
             )}
             <SchemaDrivenForm
