@@ -53,8 +53,8 @@ npm install
 | 2. Custom Data Models フェッチ | ✅ 完了 |
 | 3. エンティティ取得 → 地図描画 | ✅ 完了 |
 | 4. SchemaDrivenForm + 自動保存 | ✅ 完了 |
-| 5. Polygon 描画 + GeoField | 着手中 |
-| 6. ステータスワークフロー | 未着手 |
+| 5. Polygon 描画 + GeoField | ✅ 完了 |
+| 6. ステータスワークフロー | ✅ 完了 |
 | 7. Custom Data Model 管理 UI | 未着手 |
 | 8. WebSocket リアルタイム同期 | 未着手 |
 | 9. Temporal 履歴 + Undo | 未着手 |

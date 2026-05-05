@@ -6,6 +6,9 @@ import { useAutoSave } from '@/save/useAutoSave';
 import { useEntity } from './useEntity';
 import { extractAttrValue } from './attr';
 import { inferFieldsFromEntity, modelToFields } from '@/data-models/modelToFields';
+import { StatusBadge } from '@/status/StatusBadge';
+import { StatusTransitionButtons } from '@/status/StatusTransitionButtons';
+import { getEntityStatus } from '@/status/types';
 import type { CustomDataModel } from '@/data-models/types';
 import type { GeoJsonGeometry, NgsiLdEntity } from './types';
 
@@ -74,9 +77,12 @@ export const EntityDetailPanel = ({
     <aside className="flex w-[24rem] shrink-0 flex-col border-l border-slate-200 bg-white">
       <header className="flex items-start justify-between border-b border-slate-200 p-3">
         <div className="min-w-0 flex-1">
-          <h3 className="truncate text-sm font-semibold text-slate-800">
-            {entity?.type ?? '読み込み中…'}
-          </h3>
+          <div className="flex items-center gap-2">
+            <h3 className="truncate text-sm font-semibold text-slate-800">
+              {entity?.type ?? '読み込み中…'}
+            </h3>
+            {entity && <StatusBadge status={getEntityStatus(entity)} />}
+          </div>
           <p className="truncate font-mono text-[11px] text-slate-500" title={entityId}>
             {entityId}
           </p>
@@ -145,6 +151,58 @@ export const EntityDetailPanel = ({
                 地図で頂点をドラッグするとジオメトリが自動保存されます。
               </p>
             )}
+            <section className="mb-4 rounded-md border border-slate-200 bg-slate-50 p-2">
+              <h4 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                ステータス
+              </h4>
+              <StatusTransitionButtons
+                entityId={entity.id}
+                currentStatus={getEntityStatus(entity)}
+              />
+              {(() => {
+                const sb = extractAttrValue(entity.submittedBy);
+                const sat = extractAttrValue(entity.submittedAt);
+                const rb = extractAttrValue(entity.reviewedBy);
+                const rat = extractAttrValue(entity.reviewedAt);
+                const rc = extractAttrValue(entity.reviewComment);
+                const pa = extractAttrValue(entity.publishedAt);
+                if (!sb && !rb && !pa && !rc) return null;
+                return (
+                  <dl className="mt-2 space-y-0.5 text-[10px] text-slate-600">
+                    {Boolean(sb || sat) && (
+                      <div className="flex gap-1.5">
+                        <dt className="text-slate-400">依頼:</dt>
+                        <dd>
+                          {String(sb ?? '?')}
+                          {sat ? ` (${String(sat)})` : ''}
+                        </dd>
+                      </div>
+                    )}
+                    {Boolean(rb || rat) && (
+                      <div className="flex gap-1.5">
+                        <dt className="text-slate-400">レビュー:</dt>
+                        <dd>
+                          {String(rb ?? '?')}
+                          {rat ? ` (${String(rat)})` : ''}
+                        </dd>
+                      </div>
+                    )}
+                    {pa != null && (
+                      <div className="flex gap-1.5">
+                        <dt className="text-slate-400">公開:</dt>
+                        <dd>{String(pa)}</dd>
+                      </div>
+                    )}
+                    {rc != null && (
+                      <div className="flex gap-1.5">
+                        <dt className="text-slate-400">理由:</dt>
+                        <dd className="text-red-700">{String(rc)}</dd>
+                      </div>
+                    )}
+                  </dl>
+                );
+              })()}
+            </section>
             <SchemaDrivenForm
               entity={entity}
               fields={fields}

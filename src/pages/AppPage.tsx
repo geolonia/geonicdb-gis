@@ -9,6 +9,8 @@ import { CreateEntityDialog } from '@/entities/CreateEntityDialog';
 import { useCreateEntity, useDeleteEntity } from '@/entities/mutations';
 import { useUpdateGeometry } from '@/entities/useUpdateGeometry';
 import { UndoToast } from '@/save/UndoToast';
+import { StatusFilterTabs, type StatusFilter } from '@/status/StatusFilterTabs';
+import { getEntityStatus, STATUSES } from '@/status/types';
 import type { GeoJsonGeometry, NgsiLdEntity } from '@/entities/types';
 
 interface DeletedSnapshot {
@@ -24,6 +26,7 @@ export const AppPage = () => {
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedSnapshot | null>(null);
   const [editing, setEditing] = useState<EditingFeature | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   const { data: entities, isFetching: entitiesFetching } = useEntities({ type: selectedType });
   const { data: models } = useCustomDataModels();
@@ -51,6 +54,28 @@ export const AppPage = () => {
     () => models?.find((m) => m.type === selectedType),
     [models, selectedType],
   );
+
+  // クライアント側でステータスフィルタを適用 (XACML が許可した範囲のさらなる絞り込み)
+  const filteredEntities = useMemo(() => {
+    if (!entities) return entities;
+    if (statusFilter === 'all') return entities;
+    if (statusFilter === 'unset') return entities.filter((e) => getEntityStatus(e) === null);
+    return entities.filter((e) => getEntityStatus(e) === statusFilter);
+  }, [entities, statusFilter]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Partial<Record<StatusFilter, number>> = {
+      all: entities?.length ?? 0,
+      unset: 0,
+    };
+    for (const s of STATUSES) counts[s] = 0;
+    for (const e of entities ?? []) {
+      const s = getEntityStatus(e);
+      if (s) counts[s] = (counts[s] ?? 0) + 1;
+      else counts.unset = (counts.unset ?? 0) + 1;
+    }
+    return counts;
+  }, [entities]);
 
   const handleCreate = async (type: string) => {
     if (!pendingGeometry) return;
@@ -138,17 +163,24 @@ export const AppPage = () => {
           ログアウト
         </button>
       </header>
+      <div className="border-b border-slate-200 bg-white px-3 py-1.5">
+        <StatusFilterTabs
+          value={statusFilter}
+          onChange={setStatusFilter}
+          counts={statusCounts}
+        />
+      </div>
       <main className="flex flex-1 overflow-hidden">
         <aside className="w-[28rem] shrink-0 border-r border-slate-200 bg-white">
           <DataModelList
             selectedType={selectedType}
             onSelect={setSelectedType}
-            entityCount={entities?.length}
+            entityCount={filteredEntities?.length}
           />
         </aside>
         <div className="relative flex-1">
           <MapView
-            entities={entities}
+            entities={filteredEntities}
             onFeatureClick={setSelectedEntityId}
             onMapClick={handleMapClick}
             drawMode={drawMode}

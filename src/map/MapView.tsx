@@ -44,8 +44,20 @@ const FILL_OUTLINE_LAYER = 'entities-fill-outline';
 /** 編集中は Draw が同じ feature を hot で描画するので静的レイヤー側は隠す */
 const EDITING_FEATURE_KEY = 'editing';
 
-const ACCENT = '#0d9488'; // teal-600
+const ACCENT = '#0d9488'; // teal-600 (default — ステータス未設定エンティティ用)
 const ACCENT_HALO = '#ffffff';
+
+// status 属性値ベースのデータ駆動色 (status/types.ts の STATUS_COLOR と一致させる)
+const STATUS_COLOR_EXPR: unknown[] = [
+  'match',
+  ['get', 'status'],
+  'draft', '#94a3b8',
+  'in_review', '#f59e0b',
+  'published', '#10b981',
+  'rejected', '#ef4444',
+  'archived', '#cbd5e1',
+  ACCENT,
+];
 
 const waitForGeolonia = (timeoutMs = 5000): Promise<GeoloniaGlobal> =>
   new Promise((resolve, reject) => {
@@ -85,7 +97,7 @@ const installEntityLayers = (map: GeoloniaMap, fc: EntityFeatureCollection): voi
       source: SOURCE_ID,
       filter: ['==', ['geometry-type'], 'Polygon'],
       paint: {
-        'fill-color': ACCENT,
+        'fill-color': STATUS_COLOR_EXPR,
         'fill-opacity': 0.15,
       },
     });
@@ -97,7 +109,7 @@ const installEntityLayers = (map: GeoloniaMap, fc: EntityFeatureCollection): voi
       source: SOURCE_ID,
       filter: ['==', ['geometry-type'], 'Polygon'],
       paint: {
-        'line-color': ACCENT,
+        'line-color': STATUS_COLOR_EXPR,
         'line-width': 1.5,
       },
     });
@@ -109,7 +121,7 @@ const installEntityLayers = (map: GeoloniaMap, fc: EntityFeatureCollection): voi
       source: SOURCE_ID,
       filter: ['==', ['geometry-type'], 'LineString'],
       paint: {
-        'line-color': ACCENT,
+        'line-color': STATUS_COLOR_EXPR,
         'line-width': 2,
       },
     });
@@ -122,7 +134,7 @@ const installEntityLayers = (map: GeoloniaMap, fc: EntityFeatureCollection): voi
       filter: ['==', ['geometry-type'], 'Point'],
       paint: {
         'circle-radius': 6,
-        'circle-color': ACCENT,
+        'circle-color': STATUS_COLOR_EXPR,
         'circle-stroke-color': ACCENT_HALO,
         'circle-stroke-width': 2,
       },
