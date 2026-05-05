@@ -42,8 +42,6 @@ export const useCreateEntity = () => {
         },
         ...(extraAttrs ?? {}),
       } as NgsiLdEntity;
-      // SDK の `createEntity` は 201 / 空ボディを正しく扱う (db.request だと
-      // res.json() で死ぬ)
       await db.createEntity(body as unknown as Record<string, unknown>);
       return entityId;
     },
@@ -60,7 +58,6 @@ export const useDeleteEntity = () => {
   return useMutation({
     mutationFn: async (entityId: string) => {
       if (!db) throw new Error('SDK 未初期化');
-      // 同様に SDK の deleteEntity を使う (空ボディ対応)
       await db.deleteEntity(entityId);
       return entityId;
     },

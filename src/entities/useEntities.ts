@@ -11,10 +11,6 @@ interface UseEntitiesOptions {
   limit?: number;
 }
 
-/**
- * SDK の `getEntities()` は scopeQ パラメータを受け付けないため、
- * `db.request()` で直接 `/ngsi-ld/v1/entities` を叩いてスコープ制限を掛ける。
- */
 export const useEntities = ({
   type,
   limit = 1000,
@@ -25,15 +21,11 @@ export const useEntities = ({
     enabled: status === 'authenticated' && !!db && !!type,
     queryFn: async () => {
       if (!db || !type) return [];
-      const params = new URLSearchParams({
+      const list = (await db.getEntities({
         type,
-        limit: String(limit),
+        limit,
         scopeQ: OPEN_DATA_SCOPE_QUERY,
-      });
-      const list = (await db.request(
-        'GET',
-        `/ngsi-ld/v1/entities?${params.toString()}`,
-      )) as NgsiLdEntity[];
+      })) as unknown as NgsiLdEntity[];
       return list ?? [];
     },
   });

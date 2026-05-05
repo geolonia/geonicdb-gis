@@ -13,7 +13,7 @@
 
 ## scope 運用
 
-- 取得: `useEntities` フックが `db.request()` 経由で `/ngsi-ld/v1/entities?scopeQ=/OpenData;/OpenData/#` を呼ぶ（SDK の `getEntities()` は scopeQ 未対応 → upstream issue #1132）
+- 取得: `useEntities` フックが `db.getEntities({ type, scopeQ, limit })` でスコープ制限する（SDK 0.8.0 で `scopeQ` がネイティブ対応された / #1132・#1149）
 - 作成: 自動保存ロジックでは `scope: ['/OpenData']` を初期値として付与（Phase 4 で実装）
 - 既存データ: `/高松市オープンデータ` のように別スコープのデータは本アプリの対象外。マイグレーション (`/OpenData/Takamatsu/...` などへの付け替え) が必要
 
@@ -45,15 +45,15 @@ npm install
 - トークンは `localStorage` に永続化、SDK の `tokenRefresh` イベントで自動更新
 - GeonicDB の `/oauth/token` は `client_credentials` 専用で SPA 用途には使えない（PKCE 未対応）。将来 IdP 連携が必要になった場合は別途検討
 
-## Phase 1 完了状況
+## Phase 完了状況
 
 | Phase | 状態 |
 |---|---|
 | 1. リポジトリ初期化 + email/password 認証 + 地図表示 | ✅ 完了 |
-| 2. Custom Data Models フェッチ | 未着手 |
-| 3. エンティティ取得 → 地図描画 | 未着手 |
-| 4. SchemaDrivenForm + 自動保存 | 未着手 |
-| 5. Polygon 描画 + GeoField | 未着手 |
+| 2. Custom Data Models フェッチ | ✅ 完了 |
+| 3. エンティティ取得 → 地図描画 | ✅ 完了 |
+| 4. SchemaDrivenForm + 自動保存 | ✅ 完了 |
+| 5. Polygon 描画 + GeoField | 着手中 |
 | 6. ステータスワークフロー | 未着手 |
 | 7. Custom Data Model 管理 UI | 未着手 |
 | 8. WebSocket リアルタイム同期 | 未着手 |

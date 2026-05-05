@@ -12,10 +12,7 @@ export const useEntity = (entityId: string | null): UseQueryResult<NgsiLdEntity,
     enabled: status === 'authenticated' && !!db && !!entityId,
     queryFn: async () => {
       if (!db || !entityId) throw new Error('preconditions not met');
-      return (await db.request(
-        'GET',
-        `/ngsi-ld/v1/entities/${encodeURIComponent(entityId)}`,
-      )) as NgsiLdEntity;
+      return (await db.getEntity(entityId)) as unknown as NgsiLdEntity;
     },
   });
 };

@@ -22,11 +22,7 @@ export const useEntityTypes = (): UseQueryResult<EntityTypeInfo[], Error> => {
     enabled: status === 'authenticated' && !!db,
     queryFn: async () => {
       if (!db) throw new Error('GeonicDB SDK not initialised');
-      // `details=true` で attributeNames を含む拡張形式を取得
-      const list = (await db.request(
-        'GET',
-        '/ngsi-ld/v1/types?details=true',
-      )) as EntityTypeInfo[];
+      const list = (await db.getTypes()) as unknown as EntityTypeInfo[];
       return list ?? [];
     },
   });
