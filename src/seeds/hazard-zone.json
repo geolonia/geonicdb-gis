@@ -1,0 +1,64 @@
+{
+  "type": "HazardZone",
+  "domain": "civic.disaster",
+  "description": "ハザード区域 (浸水想定 / 土砂災害警戒区域 / 津波浸水想定など)。Polygon で領域を保持する。",
+  "contextUrl": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+  "isActive": true,
+  "additionalProperties": false,
+  "propertyDetails": {
+    "location": {
+      "ngsiType": "GeoProperty",
+      "valueType": "geojson",
+      "required": true,
+      "description": "ハザード区域の Polygon (外周 + 任意の穴)"
+    },
+    "name": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "required": true,
+      "description": "区域名 (例: 〇〇川 浸水想定区域 計画規模)",
+      "validation": { "maxLength": 256 }
+    },
+    "hazardType": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "required": true,
+      "description": "ハザード種別",
+      "validation": {
+        "enum": [
+          "flood_planned",
+          "flood_assumed_max",
+          "landslide_steep_slope",
+          "landslide_debris",
+          "landslide_subsidence",
+          "tsunami_inundation",
+          "storm_surge",
+          "volcanic"
+        ]
+      }
+    },
+    "intensity": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "想定強度 / 浸水深 / レベル等のラベル (例: 0.5-3m, レベル 4)",
+      "validation": { "maxLength": 64 }
+    },
+    "description": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "区域の説明 / 出典",
+      "validation": { "maxLength": 2000 }
+    },
+    "sourceUrl": {
+      "ngsiType": "Property",
+      "valueType": "uri",
+      "description": "原典データの URL",
+      "validation": { "maxLength": 2048 }
+    },
+    "designatedAt": {
+      "ngsiType": "Property",
+      "valueType": "datetime",
+      "description": "指定 / 公表日"
+    }
+  }
+}

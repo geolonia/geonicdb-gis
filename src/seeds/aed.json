@@ -1,0 +1,53 @@
+{
+  "type": "AedLocation",
+  "domain": "civic.publicSafety",
+  "description": "AED 設置場所。自治体オープンデータの「公共施設に設置された AED」を NGSI-LD で表現する。",
+  "contextUrl": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+  "isActive": true,
+  "additionalProperties": false,
+  "propertyDetails": {
+    "location": {
+      "ngsiType": "GeoProperty",
+      "valueType": "geojson",
+      "required": true,
+      "description": "AED 本体の設置位置 (緯度経度)"
+    },
+    "name": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "required": true,
+      "description": "設置場所の名称 (例: 高松市役所 1 階ロビー)",
+      "validation": { "maxLength": 256 }
+    },
+    "address": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "住所",
+      "validation": { "maxLength": 256 }
+    },
+    "indoor": {
+      "ngsiType": "Property",
+      "valueType": "boolean",
+      "defaultValue": true,
+      "description": "屋内設置か (false: 屋外)"
+    },
+    "available24h": {
+      "ngsiType": "Property",
+      "valueType": "boolean",
+      "defaultValue": false,
+      "description": "24 時間利用可能か"
+    },
+    "operatingHours": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "利用可能時間帯 (例: 平日 9:00-17:00)",
+      "validation": { "maxLength": 256 }
+    },
+    "managedBy": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "管理事業者 / 部署",
+      "validation": { "maxLength": 256 }
+    }
+  }
+}

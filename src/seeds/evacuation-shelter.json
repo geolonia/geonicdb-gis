@@ -1,0 +1,60 @@
+{
+  "type": "EvacuationShelter",
+  "domain": "civic.disaster",
+  "description": "災害時の指定緊急避難場所 / 指定避難所。災害種別ごとの対応可否を保持する。",
+  "contextUrl": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+  "isActive": true,
+  "additionalProperties": false,
+  "propertyDetails": {
+    "location": {
+      "ngsiType": "GeoProperty",
+      "valueType": "geojson",
+      "required": true,
+      "description": "避難所の位置"
+    },
+    "name": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "required": true,
+      "description": "避難所名",
+      "validation": { "maxLength": 256 }
+    },
+    "address": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "住所",
+      "validation": { "maxLength": 256 }
+    },
+    "capacity": {
+      "ngsiType": "Property",
+      "valueType": "integer",
+      "description": "収容可能人数",
+      "validation": { "minimum": 0, "maximum": 100000 }
+    },
+    "shelterType": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "避難所区分",
+      "validation": {
+        "enum": ["emergency", "designated", "welfare"]
+      }
+    },
+    "supportedHazards": {
+      "ngsiType": "Property",
+      "valueType": "array",
+      "description": "対応災害種別 (flood / landslide / storm_surge / earthquake / tsunami / volcanic / fire など)"
+    },
+    "barrierFree": {
+      "ngsiType": "Property",
+      "valueType": "boolean",
+      "defaultValue": false,
+      "description": "バリアフリー対応"
+    },
+    "managedBy": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "管理組織 / 担当部署",
+      "validation": { "maxLength": 256 }
+    }
+  }
+}

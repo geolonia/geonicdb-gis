@@ -1,0 +1,45 @@
+{
+  "status": {
+    "ngsiType": "Property",
+    "valueType": "string",
+    "required": true,
+    "defaultValue": "draft",
+    "description": "ワークフロー状態 (draft / in_review / published / rejected / archived)",
+    "validation": {
+      "enum": ["draft", "in_review", "published", "rejected", "archived"]
+    }
+  },
+  "submittedAt": {
+    "ngsiType": "Property",
+    "valueType": "datetime",
+    "description": "レビュー依頼時刻 (RFC 3339)"
+  },
+  "submittedBy": {
+    "ngsiType": "Property",
+    "valueType": "string",
+    "description": "レビュー依頼者 (email など)",
+    "validation": { "maxLength": 256 }
+  },
+  "reviewedAt": {
+    "ngsiType": "Property",
+    "valueType": "datetime",
+    "description": "レビュー結果決定時刻 (RFC 3339)"
+  },
+  "reviewedBy": {
+    "ngsiType": "Property",
+    "valueType": "string",
+    "description": "レビュアー (email など)",
+    "validation": { "maxLength": 256 }
+  },
+  "reviewComment": {
+    "ngsiType": "Property",
+    "valueType": "string",
+    "description": "差し戻し時の理由 / コメント",
+    "validation": { "maxLength": 2000 }
+  },
+  "publishedAt": {
+    "ngsiType": "Property",
+    "valueType": "datetime",
+    "description": "公開時刻 (RFC 3339)"
+  }
+}

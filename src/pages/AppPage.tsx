@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Settings } from 'lucide-react';
 import { MapView, type DrawMode, type EditingFeature } from '@/map/MapView';
 import { useAuth } from '@/auth/useAuth';
 import { DataModelList } from '@/data-models/DataModelList';
@@ -155,13 +157,22 @@ export const AppPage = () => {
             {tenant ?? '未指定テナント'} / {email ?? ''}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={logout}
-          className="rounded-md border border-slate-200 px-3 py-1 text-xs text-slate-600 hover:bg-slate-50"
-        >
-          ログアウト
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/admin/data-models"
+            className="flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50"
+            title="データモデル管理"
+          >
+            <Settings size={14} /> データモデル
+          </Link>
+          <button
+            type="button"
+            onClick={logout}
+            className="rounded-md border border-slate-200 px-3 py-1 text-xs text-slate-600 hover:bg-slate-50"
+          >
+            ログアウト
+          </button>
+        </div>
       </header>
       <div className="border-b border-slate-200 bg-white px-3 py-1.5">
         <StatusFilterTabs

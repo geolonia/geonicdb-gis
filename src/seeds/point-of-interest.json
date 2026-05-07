@@ -1,0 +1,64 @@
+{
+  "type": "PointOfInterest",
+  "domain": "civic.facility",
+  "description": "公共施設や観光スポットなど、汎用の地点情報。",
+  "contextUrl": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context.jsonld",
+  "isActive": true,
+  "additionalProperties": true,
+  "propertyDetails": {
+    "location": {
+      "ngsiType": "GeoProperty",
+      "valueType": "geojson",
+      "required": true,
+      "description": "地点の位置"
+    },
+    "name": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "required": true,
+      "description": "施設名 / スポット名",
+      "validation": { "maxLength": 256 }
+    },
+    "category": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "カテゴリ",
+      "validation": {
+        "enum": [
+          "city_hall",
+          "library",
+          "school",
+          "park",
+          "tourism",
+          "transport",
+          "medical",
+          "other"
+        ]
+      }
+    },
+    "address": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "住所",
+      "validation": { "maxLength": 256 }
+    },
+    "description": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "備考 / 説明",
+      "validation": { "maxLength": 2000 }
+    },
+    "url": {
+      "ngsiType": "Property",
+      "valueType": "uri",
+      "description": "公式 URL",
+      "validation": { "maxLength": 2048 }
+    },
+    "phone": {
+      "ngsiType": "Property",
+      "valueType": "string",
+      "description": "電話番号",
+      "validation": { "maxLength": 64 }
+    }
+  }
+}

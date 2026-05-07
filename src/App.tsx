@@ -3,6 +3,7 @@ import { AuthProvider } from '@/auth/AuthProvider';
 import { useAuth } from '@/auth/useAuth';
 import { LoginPage } from '@/pages/LoginPage';
 import { AppPage } from '@/pages/AppPage';
+import { DataModelAdminPage } from '@/data-models/DataModelAdminPage';
 
 const baseUrl = import.meta.env.VITE_GEONICDB_URL ?? 'https://geonicdb.geolonia.com';
 
@@ -17,9 +18,19 @@ const RootRoutes = () => {
     );
   }
 
+  if (status !== 'authenticated') {
+    return (
+      <Routes>
+        <Route path="/" element={<LoginPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    );
+  }
+
   return (
     <Routes>
-      <Route path="/" element={status === 'authenticated' ? <AppPage /> : <LoginPage />} />
+      <Route path="/" element={<AppPage />} />
+      <Route path="/admin/data-models" element={<DataModelAdminPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

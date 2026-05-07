@@ -55,7 +55,7 @@ npm install
 | 4. SchemaDrivenForm + 自動保存 | ✅ 完了 |
 | 5. Polygon 描画 + GeoField | ✅ 完了 |
 | 6. ステータスワークフロー | ✅ 完了 |
-| 7. Custom Data Model 管理 UI | 未着手 |
+| 7. Custom Data Model 管理 UI | ✅ 完了 |
 | 8. WebSocket リアルタイム同期 | 未着手 |
 | 9. Temporal 履歴 + Undo | 未着手 |
 | 10. XACML 403 ハンドリング + gh-pages デプロイ | 未着手 |
