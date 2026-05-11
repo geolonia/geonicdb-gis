@@ -13,6 +13,8 @@ import { useUpdateGeometry } from '@/entities/useUpdateGeometry';
 import { UndoToast } from '@/save/UndoToast';
 import { StatusFilterTabs, type StatusFilter } from '@/status/StatusFilterTabs';
 import { getEntityStatus, STATUSES } from '@/status/types';
+import { useEntitySubscription } from '@/realtime/useEntitySubscription';
+import { ConnectionIndicator } from '@/realtime/ConnectionIndicator';
 import type { GeoJsonGeometry, NgsiLdEntity } from '@/entities/types';
 
 interface DeletedSnapshot {
@@ -32,6 +34,7 @@ export const AppPage = () => {
 
   const { data: entities, isFetching: entitiesFetching } = useEntities({ type: selectedType });
   const { data: models } = useCustomDataModels();
+  const subscription = useEntitySubscription();
 
   const createMutation = useCreateEntity();
   const deleteMutation = useDeleteEntity();
@@ -158,6 +161,11 @@ export const AppPage = () => {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <ConnectionIndicator
+            state={subscription.state}
+            attempt={subscription.attempt}
+            errorMessage={subscription.errorMessage}
+          />
           <Link
             to="/admin/data-models"
             className="flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50"

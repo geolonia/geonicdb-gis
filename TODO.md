@@ -4,53 +4,7 @@
 
 参照: `/Users/miya/.claude/plans/geonicdb-gis-clever-honey.md` (全体計画)
 
-完了状況: Phase 1〜7 完了 (`CLAUDE.md` の表を参照)。残るのは Phase 8〜10 と細かいフォローアップ。
-
----
-
-## Phase 8: WebSocket リアルタイム同期
-
-### 目的
-
-別ブラウザ / 別ユーザーで行った編集を、開いている地図に WebSocket 経由で即時反映させる。レビュー依頼の遷移なども同期される。
-
-### 実装方針
-
-- ログイン直後に `db.connect()` → `db.subscribe({ entityTypes: ['*'], scopeQ: OPEN_DATA_SCOPE_QUERY })` で接続
-- SDK 0.8.0 で `subscribe()` に `scopeQ` を渡せるので `/OpenData` 配下のみを受信
-- `db.on('entityCreated' | 'entityUpdated' | 'entityDeleted', handler)` で React Query キャッシュへ反映
-  - created/updated → `queryClient.setQueryData(['entity', tenant, id], ...)` で楽観反映 + `invalidateQueries(['entities'])`
-  - deleted → 該当 id の cache を `removeQueries` + entities リストから除外
-- 再接続: SDK の自動再接続 (指数バックオフ・最大 10 回) を利用。`db.on('reconnecting', ...)` を購読してヘッダに「再接続中…」インジケータを出す
-- 自分の編集中エンティティに他者の変更が来たら警告 (Toast)
-  - 編集中エンティティ id を `useRef` で保持し、entityUpdated イベントの id と一致したら warning
-
-### 新規ファイル
-
-- `src/realtime/useEntitySubscription.ts` — SDK の subscribe を React lifecycle に紐付け、React Query キャッシュへ反映
-- `src/realtime/ConnectionIndicator.tsx` — ヘッダ右側に表示する接続状態 (connected / reconnecting / disconnected)
-
-### 変更ファイル
-
-- `src/App.tsx` — 認証済みツリーで useEntitySubscription を呼ぶ。
-- `src/pages/AppPage.tsx` — ConnectionIndicator をヘッダに配置。
-
-### 完了基準
-
-- 2 つのブラウザ (同テナント / 異ユーザー) でログイン
-- 片方で AED を作成 → もう片方の地図に WebSocket 経由で 1 秒以内に teal マーカーが現れる
-- 片方でステータスを `in_review` → もう片方のマーカー色が amber に切り替わる
-- ネットワーク切断 → 「再接続中…」表示が出る、復旧後に元の表示に戻る
-
-### 検証手順
-
-```
-A: ブラウザ A (係長ロール) でログイン
-B: ブラウザ B (一般職員ロール) で同テナントにログイン
-A 側で AED を 1 個作成 → B 側に追加が見えること
-B 側で属性を編集 → A 側にも反映
-B 側で「レビューを依頼」 → A 側のフィルタ「レビュー待ち」に件数 +1
-```
+完了状況: Phase 1〜8 完了 (`CLAUDE.md` の表を参照)。残るのは Phase 9〜10 と細かいフォローアップ。
 
 ---
 
