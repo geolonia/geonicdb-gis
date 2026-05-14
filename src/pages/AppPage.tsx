@@ -210,7 +210,7 @@ export const AppPage = () => {
         />
       </div>
       <main className="flex flex-1 overflow-hidden">
-        <aside className="w-[28rem] shrink-0 border-r border-slate-200 bg-white">
+        <aside className="w-72 shrink-0 border-r border-slate-200 bg-white">
           <DataModelList
             selectedType={selectedType}
             onSelect={setSelectedType}
