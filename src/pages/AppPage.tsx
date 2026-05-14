@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Settings } from 'lucide-react';
 import { MapView, type DrawMode, type EditingFeature } from '@/map/MapView';
 import { useAuth } from '@/auth/useAuth';
-import { DataModelList } from '@/data-models/DataModelList';
+import { TypeSelector } from '@/data-models/TypeSelector';
+import { DataModelDetails } from '@/data-models/DataModelDetails';
 import { useEntities } from '@/entities/useEntities';
 import { useCustomDataModels } from '@/data-models/useCustomDataModels';
 import { isGeoModel } from '@/data-models/modelToFields';
@@ -40,6 +41,7 @@ export const AppPage = () => {
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedSnapshot | null>(null);
   const [editing, setEditing] = useState<EditingFeature | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [activeTab, setActiveTab] = useState<'entities' | 'data-model'>('entities');
 
   const entitiesQuery = useEntities({ type: selectedType });
   const entities = entitiesQuery.entities;
@@ -210,15 +212,30 @@ export const AppPage = () => {
         />
       </div>
       <main className="flex flex-1 overflow-hidden">
-        <aside className="w-72 shrink-0 border-r border-slate-200 bg-white">
-          <DataModelList
+        <aside className="w-56 shrink-0 border-r border-slate-200 bg-white">
+          <TypeSelector
             selectedType={selectedType}
             onSelect={setSelectedType}
             entityCount={filteredEntities?.length}
           />
         </aside>
-        <div className="relative flex-1">
-          {isGeoType ? (
+        <div className="relative flex flex-1 flex-col">
+          <div className="flex shrink-0 items-center gap-1 border-b border-slate-200 bg-white px-3">
+            <TabButton
+              active={activeTab === 'entities'}
+              onClick={() => setActiveTab('entities')}
+              label={isGeoType ? '地図' : '一覧'}
+            />
+            <TabButton
+              active={activeTab === 'data-model'}
+              onClick={() => setActiveTab('data-model')}
+              label="データモデル"
+            />
+          </div>
+          <div className="relative flex-1 overflow-hidden">
+          {activeTab === 'data-model' ? (
+            <DataModelDetails type={selectedType} />
+          ) : isGeoType ? (
             <>
               <MapView
                 entities={filteredEntities}
@@ -270,6 +287,7 @@ export const AppPage = () => {
               />
             </>
           )}
+          </div>
         </div>
         {selectedEntityId && (
           <EntityDetailPanel
@@ -308,6 +326,26 @@ export const AppPage = () => {
     </div>
   );
 };
+
+interface TabButtonProps {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}
+
+const TabButton = ({ active, onClick, label }: TabButtonProps) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className={`relative -mb-px border-b-2 px-3 py-2 text-xs transition-colors ${
+      active
+        ? 'border-teal-600 font-semibold text-slate-800'
+        : 'border-transparent text-slate-500 hover:text-slate-700'
+    }`}
+  >
+    {label}
+  </button>
+);
 
 interface DrawToolbarProps {
   mode: DrawMode;
