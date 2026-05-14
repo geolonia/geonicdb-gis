@@ -17,34 +17,39 @@ const InputClasses =
   'mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm focus:border-slate-500 focus:outline-none disabled:bg-slate-50';
 
 /**
- * IME 入力 (日本語など) では composition 中に value を外部から差し替えると
- * 文字確定前のキャンディデートが消える。ローカル state で入力を保持し、
- * compositionend で初めて onChange を呼ぶことで IME と協調する。
+ * 入力中に外部 value (= サーバ正本) でローカルを上書きされない controlled input フック。
  *
- * 外部 value (entity の正本) は composition 中でないときだけローカルへ反映する。
+ * 設計:
+ *  - ローカル state で入力を保持。input value はローカルにバインドする。
+ *  - **focus 中は外部 → ローカル sync を停止** する。これをしないと PATCH 完了 →
+ *    refetch → 外部値が更新 → useEffect でローカルが古い値に戻り、ユーザのタイプを
+ *    丸ごと失うレース (backspace 後の上書き等) が頻発する。
+ *  - **IME composition 中は onChange を抑止**。compositionstart/end で確定検知。
+ *  - blur で focus を解除 → 次の external 変更で初めて同期される。
+ *  - 他者 (WebSocket 経由) の変更との衝突は別途警告で扱う想定 (Phase 8 残課題)。
  */
 const useImeText = (
   external: string,
   onChange: (v: string) => void,
 ): {
-  value: string;
   bind: {
     value: string;
     onChange: (e: { target: { value: string } }) => void;
-    onCompositionStart: (e: CompositionEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+    onCompositionStart: () => void;
     onCompositionEnd: (e: CompositionEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+    onFocus: () => void;
     onBlur: () => void;
   };
 } => {
   const [local, setLocal] = useState(external);
   const composingRef = useRef(false);
+  const focusedRef = useRef(false);
   const externalRef = useRef(external);
   externalRef.current = external;
 
-  // 外部値が変わったときは、composition 中でなければローカルへ同期。
-  // (例: WebSocket 経由で他者の変更が来た場合)
+  // focus 中・composition 中は外部値を無視。それ以外で external が変わったらローカルへ反映。
   useEffect(() => {
-    if (composingRef.current) return;
+    if (focusedRef.current || composingRef.current) return;
     setLocal((prev) => (prev === external ? prev : external));
   }, [external]);
 
@@ -52,8 +57,6 @@ const useImeText = (
     (e: { target: { value: string } }) => {
       const v = e.target.value;
       setLocal(v);
-      // composition 中は確定前のキャンディデート文字列が入るため、
-      // 外部 onChange (デバウンス保存) は呼ばない
       if (!composingRef.current) onChange(v);
     },
     [onChange],
@@ -66,6 +69,7 @@ const useImeText = (
   const handleCompositionEnd = useCallback(
     (e: CompositionEvent<HTMLInputElement | HTMLTextAreaElement>) => {
       composingRef.current = false;
+      // composition 確定後の最終値を反映
       const v = (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value;
       setLocal(v);
       onChange(v);
@@ -73,19 +77,26 @@ const useImeText = (
     [onChange],
   );
 
-  // フォーカス離脱時にも未確定の差分を強制 flush (デバウンス短縮)
+  const handleFocus = useCallback(() => {
+    focusedRef.current = true;
+  }, []);
+
   const handleBlur = useCallback(() => {
-    if (composingRef.current) return;
-    if (local !== externalRef.current) onChange(local);
+    focusedRef.current = false;
+    // blur 時に external とずれていたら、サーバ未反映の差分を最後にもう一度送る
+    // (PATCH が in-flight だった場合の取りこぼし対策)
+    if (!composingRef.current && local !== externalRef.current) {
+      onChange(local);
+    }
   }, [local, onChange]);
 
   return {
-    value: local,
     bind: {
       value: local,
       onChange: handleChange,
       onCompositionStart: handleCompositionStart,
       onCompositionEnd: handleCompositionEnd,
+      onFocus: handleFocus,
       onBlur: handleBlur,
     },
   };
@@ -105,7 +116,6 @@ const StringInput = ({
   const enumValues = config.enumValues;
   const { bind } = useImeText(value, onChange);
   if (enumValues && enumValues.length > 0) {
-    // <select> は IME 関係ないので外部 value 直結で OK
     return (
       <select
         value={value}
@@ -128,61 +138,6 @@ const StringInput = ({
       {...bind}
       maxLength={config.validation?.maxLength}
       pattern={config.validation?.pattern}
-      disabled={disabled}
-      className={InputClasses}
-    />
-  );
-};
-
-const NumberInput = ({
-  config,
-  value,
-  onChange,
-  integer,
-  disabled,
-}: {
-  config: FieldConfig;
-  value: number | '';
-  onChange: (v: number | null) => void;
-  integer?: boolean;
-  disabled?: boolean;
-}) => {
-  // 数値入力は IME 経由ではないが、外部 value 直接バインドだと
-  // 「.」「-」入力中に弾かれることがあるのでローカル文字列に持ち、blur/Enter で確定。
-  const externalStr = value === '' ? '' : String(value);
-  const [local, setLocal] = useState(externalStr);
-  const externalRef = useRef(externalStr);
-  externalRef.current = externalStr;
-
-  useEffect(() => {
-    setLocal((prev) => (prev === externalStr ? prev : externalStr));
-  }, [externalStr]);
-
-  const commit = useCallback(
-    (raw: string) => {
-      if (raw === '') {
-        onChange(null);
-        return;
-      }
-      const n = integer ? parseInt(raw, 10) : Number(raw);
-      if (Number.isFinite(n)) onChange(n);
-    },
-    [integer, onChange],
-  );
-
-  return (
-    <input
-      type="number"
-      value={local}
-      onChange={(e) => {
-        const raw = e.target.value;
-        setLocal(raw);
-        commit(raw);
-      }}
-      onBlur={() => commit(local)}
-      step={integer ? 1 : 'any'}
-      min={config.validation?.minimum}
-      max={config.validation?.maximum}
       disabled={disabled}
       className={InputClasses}
     />
@@ -220,19 +175,84 @@ const ArrayInput = ({
   disabled?: boolean;
 }) => {
   const external = Array.isArray(value) ? value.map(String).join(', ') : '';
-  const { bind } = useImeText(external, (v) =>
-    onChange(
-      v
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ),
+  const handleStr = useCallback(
+    (v: string) =>
+      onChange(
+        v
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ),
+    [onChange],
   );
+  const { bind } = useImeText(external, handleStr);
   return (
     <input
       type="text"
       {...bind}
       placeholder="カンマ区切り"
+      disabled={disabled}
+      className={InputClasses}
+    />
+  );
+};
+
+const NumberInput = ({
+  config,
+  value,
+  onChange,
+  integer,
+  disabled,
+}: {
+  config: FieldConfig;
+  value: number | '';
+  onChange: (v: number | null) => void;
+  integer?: boolean;
+  disabled?: boolean;
+}) => {
+  // 数値入力は IME 経由ではないが、focus 中は外部値で上書きしない。
+  // また「空にした瞬間に null 化 → server validation で 422」を避けるため、
+  // 空のときは onChange を呼ばずローカル表示だけ空にする。
+  const externalStr = value === '' ? '' : String(value);
+  const [local, setLocal] = useState(externalStr);
+  const focusedRef = useRef(false);
+  const externalRef = useRef(externalStr);
+  externalRef.current = externalStr;
+
+  useEffect(() => {
+    if (focusedRef.current) return;
+    setLocal((prev) => (prev === externalStr ? prev : externalStr));
+  }, [externalStr]);
+
+  const commit = useCallback(
+    (raw: string) => {
+      if (raw === '') return; // 空のときは更新を送らない
+      const n = integer ? parseInt(raw, 10) : Number(raw);
+      if (Number.isFinite(n)) onChange(n);
+    },
+    [integer, onChange],
+  );
+
+  return (
+    <input
+      type="number"
+      value={local}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setLocal(raw);
+        commit(raw);
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        // blur 時に空のままなら外部値へ戻す
+        if (local === '' && externalStr !== '') setLocal(externalStr);
+      }}
+      step={integer ? 1 : 'any'}
+      min={config.validation?.minimum}
+      max={config.validation?.maximum}
       disabled={disabled}
       className={InputClasses}
     />
@@ -248,29 +268,25 @@ const JsonTextarea = ({
   onChange: (v: unknown) => void;
   disabled?: boolean;
 }) => {
-  // JSON は局所文字列で持ち、Blur 時にだけ parse して onChange。
-  // 入力中は IME 確定後でも常に文字列のままにする (途中 parse でエラー垂れ流しを避ける)
   const external = value == null ? '' : JSON.stringify(value, null, 2);
   const [local, setLocal] = useState(external);
+  const focusedRef = useRef(false);
   const composingRef = useRef(false);
   const externalRef = useRef(external);
   externalRef.current = external;
 
   useEffect(() => {
-    if (composingRef.current) return;
+    if (focusedRef.current || composingRef.current) return;
     setLocal((prev) => (prev === external ? prev : external));
   }, [external]);
 
   const commit = useCallback(
     (text: string) => {
-      if (!text) {
-        onChange(null);
-        return;
-      }
+      if (!text) return; // 空時は送信しない (誤って属性を消さないため)
       try {
         onChange(JSON.parse(text));
       } catch {
-        // 不正な JSON のまま保存しない。ユーザは次の有効入力で再試行する想定
+        // 不正な JSON のまま保存しない
       }
     },
     [onChange],
@@ -279,6 +295,9 @@ const JsonTextarea = ({
   return (
     <textarea
       value={local}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
       onChange={(e) => setLocal(e.target.value)}
       onCompositionStart={() => {
         composingRef.current = true;
@@ -286,7 +305,10 @@ const JsonTextarea = ({
       onCompositionEnd={() => {
         composingRef.current = false;
       }}
-      onBlur={() => commit(local)}
+      onBlur={() => {
+        focusedRef.current = false;
+        commit(local);
+      }}
       rows={4}
       disabled={disabled}
       className={`${InputClasses} font-mono text-xs`}
@@ -304,7 +326,9 @@ export const Field = ({ config, rawAttribute, onChange, error, disabled }: Field
         <StringInput
           config={config}
           value={typeof value === 'string' ? value : value == null ? '' : String(value)}
-          onChange={(v) => onChange(v === '' ? null : v)}
+          // 空文字をそのまま送る (null 化は server 側の必須属性検証で意図せず弾かれるため避ける)。
+          // 属性を削除したい場合は別途 DELETE attrs を提供する想定。
+          onChange={(v) => onChange(v)}
           disabled={disabled}
         />
       );
@@ -339,8 +363,6 @@ export const Field = ({ config, rawAttribute, onChange, error, disabled }: Field
       input = <ArrayInput value={value} onChange={onChange} disabled={disabled} />;
       break;
     case 'geo': {
-      // 編集トリガーは EntityDetailPanel ヘッダの「地図で編集」ボタンから。
-      // ここでは現在の geometry を読み取り表示する。
       const coords =
         value && typeof value === 'object' && 'coordinates' in (value as Record<string, unknown>)
           ? (value as { coordinates: unknown }).coordinates
