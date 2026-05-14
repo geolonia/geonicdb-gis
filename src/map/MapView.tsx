@@ -277,15 +277,21 @@ export const MapView = ({
   }, [styleUrl]);
 
   // Update entity source whenever the data changes
+  const prevCountRef = useRef(0);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
     const fc = entitiesToFeatureCollection(entities ?? []);
     const source = map.getSource(SOURCE_ID) as GeoJsonSource | undefined;
     source?.setData(fc);
-    const bounds = computeBounds(fc);
-    if (bounds) {
-      map.fitBounds(bounds, { padding: 80 });
+    const prev = prevCountRef.current;
+    const now = fc.features.length;
+    prevCountRef.current = now;
+    // ページネーション中に毎回 fitBounds するとマップが暴れるので、
+    // 0 → >0 への遷移 (= 新しい型の最初のページ到着時) のみズーム調整する。
+    if (prev === 0 && now > 0) {
+      const bounds = computeBounds(fc);
+      if (bounds) map.fitBounds(bounds, { padding: 80, duration: 800 });
     }
   }, [entities]);
 

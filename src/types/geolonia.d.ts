@@ -54,7 +54,11 @@ export interface GeoloniaMap {
   loaded(): boolean;
   fitBounds(
     bounds: [[number, number], [number, number]],
-    options?: { padding?: number | { top: number; right: number; bottom: number; left: number } },
+    options?: {
+      padding?: number | { top: number; right: number; bottom: number; left: number };
+      duration?: number;
+      maxZoom?: number;
+    },
   ): this;
   getCanvas(): HTMLCanvasElement;
 }

@@ -9,6 +9,7 @@ import { useCustomDataModels } from '@/data-models/useCustomDataModels';
 import { isGeoModel } from '@/data-models/modelToFields';
 import { EntityDetailPanel } from '@/entities/EntityDetailPanel';
 import { EntityTable } from '@/entities/EntityTable';
+import { EntityCountIndicator } from '@/entities/EntityCountIndicator';
 import { CreateEntityDialog } from '@/entities/CreateEntityDialog';
 import { useCreateEntity, useDeleteEntity } from '@/entities/mutations';
 import { useUpdateGeometry } from '@/entities/useUpdateGeometry';
@@ -40,7 +41,8 @@ export const AppPage = () => {
   const [editing, setEditing] = useState<EditingFeature | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
-  const { data: entities, isFetching: entitiesFetching } = useEntities({ type: selectedType });
+  const entitiesQuery = useEntities({ type: selectedType });
+  const entities = entitiesQuery.entities;
   const { data: models } = useCustomDataModels();
   const subscription = useEntitySubscription();
 
@@ -227,11 +229,16 @@ export const AppPage = () => {
                 editing={editing}
                 onEditedGeometry={handleEditedGeometry}
               />
-              {entitiesFetching && (
-                <div className="pointer-events-none absolute right-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-slate-600 shadow">
-                  エンティティを読み込み中...
-                </div>
-              )}
+              <EntityCountIndicator
+                loaded={filteredEntities?.length ?? 0}
+                total={
+                  statusFilter === 'all' && entitiesQuery.total !== undefined
+                    ? entitiesQuery.total
+                    : filteredEntities?.length
+                }
+                done={entitiesQuery.isComplete && !entitiesQuery.isLoadingMore}
+                initialLoading={entitiesQuery.isLoadingInitial}
+              />
               <DrawToolbar mode={drawMode} editing={!!editing} onChange={setDrawMode} />
               {editing && (
                 <GeoEditBanner
@@ -242,14 +249,26 @@ export const AppPage = () => {
               )}
             </>
           ) : (
-            <EntityTable
-              entities={filteredEntities ?? []}
-              model={selectedModel}
-              selectedEntityId={selectedEntityId}
-              onSelect={setSelectedEntityId}
-              onCreate={handleStartCreateNonGeo}
-              loading={entitiesFetching}
-            />
+            <>
+              <EntityTable
+                entities={filteredEntities ?? []}
+                model={selectedModel}
+                selectedEntityId={selectedEntityId}
+                onSelect={setSelectedEntityId}
+                onCreate={handleStartCreateNonGeo}
+                loading={entitiesQuery.isLoadingInitial || entitiesQuery.isLoadingMore}
+              />
+              <EntityCountIndicator
+                loaded={filteredEntities?.length ?? 0}
+                total={
+                  statusFilter === 'all' && entitiesQuery.total !== undefined
+                    ? entitiesQuery.total
+                    : filteredEntities?.length
+                }
+                done={entitiesQuery.isComplete && !entitiesQuery.isLoadingMore}
+                initialLoading={entitiesQuery.isLoadingInitial}
+              />
+            </>
           )}
         </div>
         {selectedEntityId && (
