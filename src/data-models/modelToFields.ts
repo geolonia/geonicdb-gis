@@ -94,6 +94,12 @@ export const modelToFields = (model: CustomDataModel): FieldConfig[] =>
     // 必須を上に、それ以外は元の宣言順を維持
     .sort((a, b) => Number(b.required) - Number(a.required));
 
+/** propertyDetails に GeoProperty が 1 つでもあれば map 表示可能な型と判定 */
+export const isGeoModel = (model: CustomDataModel | undefined | null): boolean => {
+  if (!model) return false;
+  return Object.values(model.propertyDetails).some((p) => p.ngsiType === 'GeoProperty');
+};
+
 /**
  * Custom Data Model 未定義の型でもフォームを描画できるよう、既存エンティティの
  * 属性形と値から FieldConfig を推測する。

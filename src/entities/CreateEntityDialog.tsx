@@ -5,8 +5,8 @@ import { useEntityTypes } from './useEntityTypes';
 import type { GeoJsonGeometry } from './types';
 
 interface CreateEntityDialogProps {
-  /** 作成対象の geometry (Point / LineString / Polygon ...) */
-  geometry: GeoJsonGeometry;
+  /** 作成対象の geometry。GeoProperty を持たない型では undefined */
+  geometry?: GeoJsonGeometry;
   /** 既定で選択する型 (サイドバーでハイライト中の型) */
   defaultType?: string | null;
   busy?: boolean;
@@ -71,7 +71,7 @@ export const CreateEntityDialog = ({
           <div>
             <h2 className="text-sm font-semibold text-slate-800">エンティティを新規作成</h2>
             <p className="mt-1 font-mono text-[11px] text-slate-500">
-              {summarizeGeometry(geometry)}
+              {geometry ? summarizeGeometry(geometry) : '位置情報なし'}
             </p>
           </div>
           <button

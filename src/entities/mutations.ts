@@ -15,7 +15,8 @@ export const buildEntityId = (type: string, suffix?: string): string =>
 
 interface CreateEntityArgs {
   type: string;
-  geometry: GeoJsonGeometry;
+  /** GeoProperty を持たない型では省略可。指定があれば location 属性として設定する */
+  geometry?: GeoJsonGeometry;
   /** 任意の追加属性 (省略時は location のみ) */
   extraAttrs?: Record<string, unknown>;
   /** 既存 ID で再作成したい場合 (Undo 用) */
@@ -36,10 +37,7 @@ export const useCreateEntity = () => {
         id: entityId,
         type,
         scope: scope ?? [OPEN_DATA_SCOPE],
-        location: {
-          type: 'GeoProperty',
-          value: geometry,
-        },
+        ...(geometry ? { location: { type: 'GeoProperty', value: geometry } } : {}),
         ...(extraAttrs ?? {}),
       } as NgsiLdEntity;
       await db.createEntity(body as unknown as Record<string, unknown>);

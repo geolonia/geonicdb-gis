@@ -6,10 +6,13 @@ import { useAuth } from '@/auth/useAuth';
 import { DataModelList } from '@/data-models/DataModelList';
 import { useEntities } from '@/entities/useEntities';
 import { useCustomDataModels } from '@/data-models/useCustomDataModels';
+import { isGeoModel } from '@/data-models/modelToFields';
 import { EntityDetailPanel } from '@/entities/EntityDetailPanel';
+import { EntityTable } from '@/entities/EntityTable';
 import { CreateEntityDialog } from '@/entities/CreateEntityDialog';
 import { useCreateEntity, useDeleteEntity } from '@/entities/mutations';
 import { useUpdateGeometry } from '@/entities/useUpdateGeometry';
+import { findGeometry } from '@/entities/geojson';
 import { UndoToast } from '@/save/UndoToast';
 import { StatusFilterTabs, type StatusFilter } from '@/status/StatusFilterTabs';
 import { getEntityStatus, STATUSES } from '@/status/types';
@@ -21,11 +24,16 @@ interface DeletedSnapshot {
   entity: NgsiLdEntity;
 }
 
+/** ダイアログを開く際の作成コンテキスト。geometry が無ければ非 geo 作成。 */
+interface CreatingContext {
+  geometry?: GeoJsonGeometry;
+}
+
 export const AppPage = () => {
   const { tenant, email, logout } = useAuth();
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
-  const [pendingGeometry, setPendingGeometry] = useState<GeoJsonGeometry | null>(null);
+  const [creating, setCreating] = useState<CreatingContext | null>(null);
   const [drawMode, setDrawMode] = useState<DrawMode>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [deletedSnapshot, setDeletedSnapshot] = useState<DeletedSnapshot | null>(null);
@@ -60,6 +68,14 @@ export const AppPage = () => {
     [models, selectedType],
   );
 
+  // この型が GIS 表示対象 (= GeoProperty を持つ) かどうか。
+  // モデル定義があれば propertyDetails から判定、無ければ既存エンティティから推測。
+  const isGeoType = useMemo(() => {
+    if (selectedModel) return isGeoModel(selectedModel);
+    if (!entities || entities.length === 0) return true; // 既存データなしならデフォルトで地図モード
+    return entities.some((e) => findGeometry(e) !== null);
+  }, [selectedModel, entities]);
+
   // クライアント側でステータスフィルタを適用 (XACML が許可した範囲のさらなる絞り込み)
   const filteredEntities = useMemo(() => {
     if (!entities) return entities;
@@ -83,11 +99,11 @@ export const AppPage = () => {
   }, [entities]);
 
   const handleCreate = async (type: string) => {
-    if (!pendingGeometry) return;
+    if (!creating) return;
     setCreateError(null);
     try {
-      const id = await createMutation.mutateAsync({ type, geometry: pendingGeometry });
-      setPendingGeometry(null);
+      const id = await createMutation.mutateAsync({ type, geometry: creating.geometry });
+      setCreating(null);
       setSelectedType(type);
       setTimeout(() => setSelectedEntityId(id), 0);
     } catch (err) {
@@ -110,9 +126,7 @@ export const AppPage = () => {
   const handleUndo = async () => {
     if (!deletedSnapshot) return;
     const e = deletedSnapshot.entity;
-    const geometry =
-      (e.location as { value?: GeoJsonGeometry })?.value ??
-      ({ type: 'Point', coordinates: [139.7671, 35.6812] } as GeoJsonGeometry);
+    const geometry = (e.location as { value?: GeoJsonGeometry } | undefined)?.value;
     const { id, type, scope, ...rest } = e;
     void id; void type; void scope;
     await createMutation.mutateAsync({
@@ -131,17 +145,16 @@ export const AppPage = () => {
 
   const handleMapClick = (lngLat: [number, number]) => {
     setCreateError(null);
-    setPendingGeometry({ type: 'Point', coordinates: lngLat });
+    setCreating({ geometry: { type: 'Point', coordinates: lngLat } });
   };
 
   const handleGeometryDrawn = (geometry: GeoJsonGeometry) => {
     setDrawMode(null);
     setCreateError(null);
-    setPendingGeometry(geometry);
+    setCreating({ geometry });
   };
 
   const handleStartGeoEdit = (entityId: string, geometry: GeoJsonGeometry) => {
-    // Draw 中なら編集を優先
     setDrawMode(null);
     setEditing({ entityId, geometry });
   };
@@ -149,6 +162,11 @@ export const AppPage = () => {
   const handleEditedGeometry = (entityId: string, geometry: GeoJsonGeometry) => {
     if (entityId !== editing?.entityId) return;
     queueGeometryUpdate(geometry);
+  };
+
+  const handleStartCreateNonGeo = () => {
+    setCreateError(null);
+    setCreating({});
   };
 
   return (
@@ -198,26 +216,39 @@ export const AppPage = () => {
           />
         </aside>
         <div className="relative flex-1">
-          <MapView
-            entities={filteredEntities}
-            onFeatureClick={setSelectedEntityId}
-            onMapClick={handleMapClick}
-            drawMode={drawMode}
-            onGeometryDrawn={handleGeometryDrawn}
-            editing={editing}
-            onEditedGeometry={handleEditedGeometry}
-          />
-          {entitiesFetching && (
-            <div className="pointer-events-none absolute right-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-slate-600 shadow">
-              エンティティを読み込み中...
-            </div>
-          )}
-          <DrawToolbar mode={drawMode} editing={!!editing} onChange={setDrawMode} />
-          {editing && (
-            <GeoEditBanner
-              status={geoSaveState.status}
-              error={geoSaveState.error}
-              onDone={() => setEditing(null)}
+          {isGeoType ? (
+            <>
+              <MapView
+                entities={filteredEntities}
+                onFeatureClick={setSelectedEntityId}
+                onMapClick={handleMapClick}
+                drawMode={drawMode}
+                onGeometryDrawn={handleGeometryDrawn}
+                editing={editing}
+                onEditedGeometry={handleEditedGeometry}
+              />
+              {entitiesFetching && (
+                <div className="pointer-events-none absolute right-3 top-3 rounded-md bg-white/90 px-3 py-1 text-xs text-slate-600 shadow">
+                  エンティティを読み込み中...
+                </div>
+              )}
+              <DrawToolbar mode={drawMode} editing={!!editing} onChange={setDrawMode} />
+              {editing && (
+                <GeoEditBanner
+                  status={geoSaveState.status}
+                  error={geoSaveState.error}
+                  onDone={() => setEditing(null)}
+                />
+              )}
+            </>
+          ) : (
+            <EntityTable
+              entities={filteredEntities ?? []}
+              model={selectedModel}
+              selectedEntityId={selectedEntityId}
+              onSelect={setSelectedEntityId}
+              onCreate={handleStartCreateNonGeo}
+              loading={entitiesFetching}
             />
           )}
         </div>
@@ -234,15 +265,15 @@ export const AppPage = () => {
         )}
       </main>
 
-      {pendingGeometry && (
+      {creating && (
         <CreateEntityDialog
-          geometry={pendingGeometry}
+          geometry={creating.geometry}
           defaultType={selectedType}
           busy={createMutation.isPending}
           error={createError}
           onSubmit={(t) => void handleCreate(t)}
           onClose={() => {
-            setPendingGeometry(null);
+            setCreating(null);
             setCreateError(null);
           }}
         />
