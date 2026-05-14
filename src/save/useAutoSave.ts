@@ -84,9 +84,12 @@ export const useAutoSave = ({ entityId, buildAttribute }: UseAutoSaveArgs) => {
     (name: string, rawValue: unknown) => {
       if (!entityId) return;
       queuedRef.current[name] = buildAttribute(name, rawValue);
-      setState((s) =>
-        s.status === 'saving' ? s : { ...s, status: 'pending', error: undefined },
-      );
+      // 既に pending / saving のときは setState を呼ばない (同じ参照を返しても
+      // React は reducer を実行する分のコストがある + 親再レンダ抑止のため明示的に no-op)
+      setState((s) => {
+        if (s.status === 'pending' || s.status === 'saving') return s;
+        return { status: 'pending', error: undefined, lastSavedAt: s.lastSavedAt };
+      });
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => void flush(), DEBOUNCE_MS);
     },
