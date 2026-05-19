@@ -33,6 +33,10 @@ interface MapViewProps {
   editing?: EditingFeature | null;
   /** editing 中、頂点ドラッグなどで geometry が更新されると発火。debounce は呼び出し側で */
   onEditedGeometry?: (entityId: string, geometry: GeoJsonGeometry) => void;
+  /** この値が変わるたびに、次の非空 entities 更新で fitBounds を再実行する */
+  fitKey?: string | number | null;
+  /** false の間は地図 (パン / ズーム / クリック) を操作不可にする */
+  interactive?: boolean;
 }
 
 const DEFAULT_STYLE = `${import.meta.env.BASE_URL}style/light.json`;
@@ -154,6 +158,8 @@ export const MapView = ({
   onGeometryDrawn,
   editing = null,
   onEditedGeometry,
+  fitKey = null,
+  interactive = true,
 }: MapViewProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<GeoloniaMap | null>(null);
@@ -276,20 +282,24 @@ export const MapView = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [styleUrl]);
 
+  // fitKey が変わったら「次の非空 entities 更新で fit する」フラグを立てる。
+  // (React Query のキャッシュにヒットすると 0 を経由しないので、件数遷移では検知できない)
+  const fitPendingRef = useRef(true);
+  useEffect(() => {
+    fitPendingRef.current = true;
+  }, [fitKey]);
+
   // Update entity source whenever the data changes
-  const prevCountRef = useRef(0);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
     const fc = entitiesToFeatureCollection(entities ?? []);
     const source = map.getSource(SOURCE_ID) as GeoJsonSource | undefined;
     source?.setData(fc);
-    const prev = prevCountRef.current;
-    const now = fc.features.length;
-    prevCountRef.current = now;
     // ページネーション中に毎回 fitBounds するとマップが暴れるので、
-    // 0 → >0 への遷移 (= 新しい型の最初のページ到着時) のみズーム調整する。
-    if (prev === 0 && now > 0) {
+    // fitKey 変更後の最初の非空更新でだけ fit する。
+    if (fitPendingRef.current && fc.features.length > 0) {
+      fitPendingRef.current = false;
       const bounds = computeBounds(fc);
       if (bounds) map.fitBounds(bounds, { padding: 80, duration: 800 });
     }
@@ -346,9 +356,21 @@ export const MapView = ({
 
   return (
     <div
-      ref={containerRef}
       className={className}
-      style={{ width: '100%', height: '100%' }}
-    />
+      style={{ position: 'relative', width: '100%', height: '100%' }}
+    >
+      <div
+        ref={containerRef}
+        style={{ width: '100%', height: '100%' }}
+      />
+      {!interactive && (
+        <div
+          className="absolute inset-0 z-10 cursor-wait"
+          aria-hidden="true"
+          // 透過のオーバーレイ。pointer-events: auto で全クリック / ドラッグを
+          // 吸収するため、loading 中は map.dragPan などを叩いても無効化される。
+        />
+      )}
+    </div>
   );
 };

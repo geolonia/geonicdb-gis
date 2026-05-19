@@ -245,6 +245,10 @@ export const AppPage = () => {
                 onGeometryDrawn={handleGeometryDrawn}
                 editing={editing}
                 onEditedGeometry={handleEditedGeometry}
+                fitKey={selectedType}
+                interactive={
+                  !entitiesQuery.isLoadingInitial && !entitiesQuery.isLoadingMore
+                }
               />
               <EntityCountIndicator
                 loaded={filteredEntities?.length ?? 0}
