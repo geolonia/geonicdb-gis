@@ -4,6 +4,7 @@ import { extractAttrValue } from './attr';
 import { StatusBadge } from '@/status/StatusBadge';
 import { getEntityStatus } from '@/status/types';
 import { modelToFields } from '@/data-models/modelToFields';
+import { formatTimestamp } from '@/util/datetime';
 import type { CustomDataModel } from '@/data-models/types';
 import type { NgsiLdEntity } from './types';
 
@@ -93,6 +94,7 @@ export const EntityTable = ({
                     {c}
                   </th>
                 ))}
+                <th className="border-b border-slate-200 px-2 py-1.5 text-left">作成</th>
                 <th className="border-b border-slate-200 px-2 py-1.5 text-left">更新</th>
               </tr>
             </thead>
@@ -126,8 +128,17 @@ export const EntityTable = ({
                         </span>
                       </td>
                     ))}
-                    <td className="border-b border-slate-100 px-2 py-1.5 text-[10px] text-slate-500">
-                      {fmtCell(extractAttrValue(e.modifiedAt))}
+                    <td
+                      className="border-b border-slate-100 px-2 py-1.5 text-[10px] text-slate-500"
+                      title={String(extractAttrValue(e.createdAt) ?? '')}
+                    >
+                      {formatTimestamp(extractAttrValue(e.createdAt))}
+                    </td>
+                    <td
+                      className="border-b border-slate-100 px-2 py-1.5 text-[10px] text-slate-500"
+                      title={String(extractAttrValue(e.modifiedAt) ?? '')}
+                    >
+                      {formatTimestamp(extractAttrValue(e.modifiedAt))}
                     </td>
                   </tr>
                 );

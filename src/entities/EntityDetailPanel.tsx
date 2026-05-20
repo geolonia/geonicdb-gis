@@ -9,6 +9,7 @@ import { inferFieldsFromEntity, modelToFields } from '@/data-models/modelToField
 import { StatusBadge } from '@/status/StatusBadge';
 import { StatusTransitionButtons } from '@/status/StatusTransitionButtons';
 import { getEntityStatus } from '@/status/types';
+import { formatRelative, formatTimestamp } from '@/util/datetime';
 import type { CustomDataModel } from '@/data-models/types';
 import type { GeoJsonGeometry, NgsiLdEntity } from './types';
 
@@ -86,6 +87,29 @@ export const EntityDetailPanel = ({
           <p className="truncate font-mono text-[11px] text-slate-500" title={entityId}>
             {entityId}
           </p>
+          {entity && (
+            <dl className="mt-1 space-y-0.5 text-[10px] text-slate-500">
+              {extractAttrValue(entity.createdAt) != null && (
+                <div className="flex gap-1.5">
+                  <dt className="text-slate-400">作成:</dt>
+                  <dd title={formatTimestamp(extractAttrValue(entity.createdAt))}>
+                    {formatTimestamp(extractAttrValue(entity.createdAt))}
+                  </dd>
+                </div>
+              )}
+              {extractAttrValue(entity.modifiedAt) != null && (
+                <div className="flex gap-1.5">
+                  <dt className="text-slate-400">更新:</dt>
+                  <dd title={formatTimestamp(extractAttrValue(entity.modifiedAt))}>
+                    {formatTimestamp(extractAttrValue(entity.modifiedAt))}
+                    <span className="ml-1 text-slate-400">
+                      ({formatRelative(extractAttrValue(entity.modifiedAt))})
+                    </span>
+                  </dd>
+                </div>
+              )}
+            </dl>
+          )}
           <div className="mt-1">
             <SaveIndicator state={saveState} />
           </div>
@@ -209,17 +233,9 @@ export const EntityDetailPanel = ({
               onAttrChange={queueAttrUpdate}
             />
             <details className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-2 text-xs">
-              <summary className="cursor-pointer text-slate-600">scope / system fields</summary>
+              <summary className="cursor-pointer text-slate-600">scope</summary>
               <pre className="mt-2 overflow-x-auto whitespace-pre-wrap font-mono text-[11px] text-slate-700">
-                {JSON.stringify(
-                  {
-                    scope: entity.scope,
-                    createdAt: extractAttrValue(entity.createdAt),
-                    modifiedAt: extractAttrValue(entity.modifiedAt),
-                  },
-                  null,
-                  2,
-                )}
+                {JSON.stringify(entity.scope, null, 2)}
               </pre>
             </details>
           </>
